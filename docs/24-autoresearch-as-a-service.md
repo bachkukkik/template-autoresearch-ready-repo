@@ -17,7 +17,7 @@ driven from four surfaces: a slash command, the engine CLI, REST and MCP.
 ## Why
 
 - Before PRD-24 the repo carried three loops under one name (gap
-[24](gaps/_archive/24-three-loops-one-name.md)): `service/` ran the toy
+`24-three-loops-one-name.md`, archived): `service/` ran the toy
 `val_bpb` contract through its own `runner.py`, the engine was reachable only
 from a CLI, and the vendored skill was a prompt loop with neither.
 - A service is only "the same loop" if every surface reaches the engine's

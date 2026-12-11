@@ -26,7 +26,7 @@ runner, and every job executes in the same shared `service/workload/` directory
 — two concurrent jobs would race on the same `data.txt` cwd and produce
 byte-identical output regardless of topic. The divergence was recorded as
 `docs/gaps/06-single-topic-no-isolation.md`, closed 2026-09-05 and archived
-inside the repo, at `docs/gaps/_archive/`, per the lifecycle stated in
+locally under the untracked `docs/gaps/_archive/`, per the lifecycle in
 `docs/gaps/README.md`; the verified fix is
 [docs/06-multi-topic-concurrency.md](../06-multi-topic-concurrency.md).
 

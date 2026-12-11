@@ -53,7 +53,7 @@ a tracked `.md` points at a file that exists, so a moved stage does not leave
 the funnel readable and unfollowable. Fenced code, inline code, HTML comments,
 external and anchor-only links are skipped, and the skipped trees are named in
 the test (`kb/_archive/`, `kb/raw/`, generated `kb/`, `scratchpads/`).
-`docs/gaps/_archive/` is **not** skipped: retention is not link immutability.
+`docs/gaps/_archive/` is untracked, so no tracked link reaches it.
 _Verify:_ `tests/unit/test_markdown_links.py` (AC-FUN-005). ✅ implemented
 2026-11-15 — the first run found 15 broken targets (archived gaps pointing at
 `kb/raw/` two levels up, `docs/16` pointing one level above the repo root,

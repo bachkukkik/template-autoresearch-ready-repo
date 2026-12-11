@@ -13,7 +13,7 @@
 > `## codegraph`): CodeGraph is the primary agent graph search; graphify is
 > demoted to the optional **non-code** knowledge graph (docs/SQL/PDFs),
 > conditional on `graphify-out/graph.json`. Closed gap:
-> [docs/gaps/_archive/07-codegraph-no-prd.md](../gaps/_archive/07-codegraph-no-prd.md).
+> `docs/gaps/_archive/07-codegraph-no-prd.md` (archived).
 
 ## Context
 
@@ -27,8 +27,7 @@ But `PRD.md` and `docs/prd/01..06` were silent: no success criterion, no
 `_Verify:_` test and no CI job mentioned code graph search at all, so a later
 removal of the `## codegraph` section, the `.codegraph/` placeholder or the
 three kb pages failed nothing. That KB → PRD divergence is
-[docs/gaps/_archive/07-codegraph-no-prd.md](../gaps/_archive/07-codegraph-no-prd.md),
-resolved by this PRD.
+`docs/gaps/_archive/07-codegraph-no-prd.md` (archived), resolved by this PRD.
 
 **Target users:** coding agents working in this repo across harnesses — Hermes,
 opencode, Claude Code, Copilot (MCP-native) and CLI-only harnesses with no MCP

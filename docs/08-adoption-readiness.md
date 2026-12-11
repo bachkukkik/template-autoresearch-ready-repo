@@ -108,12 +108,12 @@ gated; the `unit` tier stays hermetic — two file reads and stdlib parsing.
 ### The gap closures
 
 Gaps `03` (`kb/raw/` articles citing a scratchpad path) and `07` (the CodeGraph
-KB with no stage-4 PRD) closed in this change; their resolution records live
-under `docs/gaps/_archive/`, path structure preserved, never deleted and their
-`NN` never reused. The live open-gaps set is the four 2026-10-16
-improvement-wave gaps (02/08/11/16), resolved at merge, which is exactly why
-AC-DOC-004 proves it reached real files through the archive rather than passing
-over nothing.
+KB with no stage-4 PRD) closed in this change; their resolution records moved
+to the local, untracked `docs/gaps/_archive/`, path structure preserved, and
+their `NN` never reused.
+The live open-gaps set is the four 2026-10-16 improvement-wave gaps
+(02/08/11/16), resolved at merge. AC-DOC-004 checks the open-gaps table row by
+row against the live files rather than passing over nothing.
 
 ## Verification
 

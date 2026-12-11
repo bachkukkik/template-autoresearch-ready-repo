@@ -156,17 +156,16 @@ def check_catalog_rows(readme_text, expected_files, label):
     return findings
 
 
-def check_nn_consistency(live_gaps, archived_gaps, topic_nns):
+def check_nn_consistency(live_gaps, topic_nns):
     """Findings for cross-layer `NN` alignment.
 
-    `live_gaps`/`archived_gaps` map file name -> text. Every `NN` used under
-    `docs/gaps/` must have a topic file in `docs/` or `docs/prd/`. `NN`s among
-    LIVE gaps must be unique. A gap `NN` held by both a live and an archived
-    file is allowed only when the archived occupant is a withdrawn tombstone.
-    Archive-internal multiplicity is documented practice and is not flagged.
+    `live_gaps` maps file name -> text. Every live `NN` must have a topic file
+    in `docs/` or `docs/prd/`, and live `NN`s must be unique. Closed gaps are
+    untracked (`docs/gaps/_archive/` keeps only `.gitkeep`), so their numbers
+    are checked against git history, never read here.
     """
     findings = []
-    for name, text in sorted({**live_gaps, **archived_gaps}.items()):
+    for name in sorted(live_gaps):
         nn = _nn_of(name)
         if nn not in topic_nns:
             findings.append(f"{name}: NN {nn} has no docs/ or docs/prd/ topic file")
@@ -176,14 +175,6 @@ def check_nn_consistency(live_gaps, archived_gaps, topic_nns):
         if nn in seen:
             findings.append(f"live gaps {seen[nn]} and {name} both use NN {nn}")
         seen[nn] = name
-    for name in sorted(live_gaps):
-        nn = _nn_of(name)
-        for archived_name, archived_text in sorted(archived_gaps.items()):
-            if _nn_of(archived_name) == nn and "**Status:** withdrawn" not in archived_text:
-                findings.append(
-                    f"live {name} and archived {archived_name} both use NN {nn}, "
-                    "but the archived occupant is not a withdrawn tombstone"
-                )
     return findings
 
 
@@ -203,14 +194,6 @@ def _stage6_docs():
 def _live_gap_files():
     """(name, text) for every live `docs/gaps/NN-*.md`."""
     return [(n, (GAPS / n).read_text(encoding="utf-8")) for n in _nn_files(GAPS)]
-
-
-def _archived_gap_files():
-    """(name, text) for every `docs/gaps/_archive/NN-*.md`, tombstones included."""
-    return [
-        (n, (GAPS_ARCHIVE / n).read_text(encoding="utf-8"))
-        for n in _nn_files(GAPS_ARCHIVE)
-    ]
 
 
 # --- tests -----------------------------------------------------------------
@@ -259,11 +242,14 @@ def test_docs_readme_status_rows():
 def test_gaps_readme_open_rows():
     """AC-DOC-004: every live `docs/gaps/NN-*.md` has a row in
     `docs/gaps/README.md`'s open-gaps table, and every row resolves to a live
-    gap file. The live set may legitimately be empty — the archive still proves
-    the scan reached real files."""
+    gap file. The live set may legitimately be empty; the `.gitkeep` proves the
+    archive directory exists in every clone without its contents being tracked.
+    """
     live = _live_gap_files()
-    archived = _archived_gap_files()
-    assert archived, "no docs/gaps/_archive/NN-*.md found — the directory scan is wrong"
+    assert (GAPS_ARCHIVE / ".gitkeep").is_file(), (
+        "docs/gaps/_archive/.gitkeep is missing — every clone must carry the "
+        "archive directory even though its contents are untracked"
+    )
     readme_text = (GAPS / "README.md").read_text(encoding="utf-8")
     assert "## Open gaps" in readme_text, (
         "docs/gaps/README.md has no '## Open gaps' section — wrong file or wrong parse"
@@ -284,12 +270,10 @@ def test_prd_quick_reference_rows():
 
 
 def test_cross_layer_nn_consistency():
-    """AC-DOC-006: every `NN` used under `docs/gaps/` — live or archived — has
-    a topic file in `docs/` or `docs/prd/`; live `NN`s are unique; a live and
-    an archived file may share a number only via a withdrawn tombstone."""
+    """AC-DOC-006: every live gap `NN` has a topic file in `docs/` or
+    `docs/prd/`, and live `NN`s are unique. Closed-gap `NN` collisions are a
+    history question (`git log --all -- docs/gaps/`), not a working-tree one."""
     live = dict(_live_gap_files())
-    archived = dict(_archived_gap_files())
-    assert archived, "no docs/gaps/_archive/NN-*.md found — the directory scan is wrong"
     doc_names = _nn_files(DOCS)
     prd_names = _nn_files(DOCS / "prd")
     assert doc_names and prd_names, (
@@ -297,7 +281,7 @@ def test_cross_layer_nn_consistency():
         "the NN check would pass on an empty topic set"
     )
     topic_nns = {_nn_of(n) for n in doc_names} | {_nn_of(n) for n in prd_names}
-    findings = check_nn_consistency(live, archived, topic_nns)
+    findings = check_nn_consistency(live, topic_nns)
     assert findings == [], "; ".join(findings)
 
 
@@ -359,11 +343,15 @@ def test_catalog_reports_a_row_with_no_doc():
 
 def test_nn_check_reports_a_gap_with_no_topic_file():
     """AC-DOC-015: negative control — the `NN` checker reports a gap whose
-    number has no topic file under `docs/` or `docs/prd/`."""
-    findings = check_nn_consistency({"09-ghost.md": "**Status:** open\n"}, {}, {"02", "03"})
+    number has no topic file and two live gaps that share a number."""
+    findings = check_nn_consistency({"09-ghost.md": "**Status:** open\n"}, {"02", "03"})
     assert findings, "NN check passed a gap with no topic file"
     assert any("09" in f for f in findings), findings
-    assert check_nn_consistency({}, {"03-x.md": "**Status:** withdrawn\n"}, {"03"}) == []
+    duplicate = check_nn_consistency(
+        {"03-a.md": "**Status:** open\n", "03-b.md": "**Status:** open\n"}, {"03"}
+    )
+    assert any("both use NN 03" in f for f in duplicate), duplicate
+    assert check_nn_consistency({}, {"03"}) == []
 
 
 def test_row_parser_ignores_prose_and_fences():
@@ -374,7 +362,7 @@ def test_row_parser_ignores_prose_and_fences():
         "## Open gaps\n\n"
         "| # | Gap |\n|---|---|\n"
         "| 09 | [Ghost](09-ghost.md) |\n\n"
-        "- **Archived** — `02-foo.md`, [`03-bar.md`](_archive/03-bar.md)\n\n"
+        "- **Archived** — `02-foo.md`, `03-bar.md` (archived)\n\n"
         "```\n| 08 | [Fenced](08-fenced.md) |\n```\n"
     )
     assert parse_table_rows(text) == [["09-ghost.md"]]
