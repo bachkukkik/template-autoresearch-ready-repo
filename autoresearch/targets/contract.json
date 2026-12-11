@@ -1,0 +1,52 @@
+{
+  "$comment": [
+    "The bundled contract as a declared workload (PRD 32 SC-lpd-17).",
+    "Relativity is part of the contract (PRD 22), and this file keeps the split:",
+    "  harness-relative — engine (the loop a round runs), referee (the immutable",
+    "    evaluator), guard_command (its hard gate), runs_dir (the state a round",
+    "    leaves); all resolved in THIS repo, whatever checkout is measured.",
+    "  target-relative — program, scopes, protected, and the optional target keys;",
+    "    all resolved inside the copied workload tree the service provisions.",
+    "  Declarative, neither: name, metric_name, direction.",
+    "referee and guard_command are REQUIRED by PRD 22's schema: they are this",
+    "contract's own evaluator and its ledger check, and the CLI plan",
+    "(`autoresearch profile contract`, or a harness round) derives --verify from",
+    "the referee and --guard from guard_command. The evaluator scores a checked-",
+    "out repo, which is a different job from scoring a copied one.",
+    "commands is the service's, never a second spelling of that plan: it is what",
+    "the REST/MCP service executes inside its per-job copy of the workload,",
+    "where `python3 -m train` names no source file, so the engine protects only",
+    "prepare.py. The CLI's plan and profile output read the referee pair alone;",
+    "commands does not override them, and a command left out of this object falls",
+    "back to the derived one.",
+    "noise_floor is the run-to-run sigma the freeze rule is measured against;",
+    "omitting it would seed the engine's own default (engine config.py).",
+    "Nothing here is a path the caller can name: a workload is a declared name",
+    "under autoresearch/targets/, never a directory (PRD 24 SC2/SC4)."
+  ],
+  "name": "contract",
+  "engine": "autoresearch/engine/bin/autoresearch",
+  "referee": "autoresearch/contract/prepare.py",
+  "guard_command": "python3 {referee} --check-ledger {target}/results.tsv",
+  "runs_dir": "autoresearch/runs/contract",
+  "metric_name": "val_bpb",
+  "direction": "lower",
+  "program": "program.md",
+  "scopes": {
+    "better": ["train.py"]
+  },
+  "protected": ["prepare.py"],
+  "docker_free_tier": "",
+  "e2e_dir": "",
+  "context_dir": "",
+  "dockerfile": "",
+  "fresh_script": "",
+  "guard_steps": [],
+  "fresh_instruction": "",
+  "arena_test_files": [],
+  "commands": {
+    "verify": "python3 -m train",
+    "guard": "python3 prepare.py"
+  },
+  "noise_floor": 0.001
+}

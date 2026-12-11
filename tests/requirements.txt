@@ -1,11 +1,8 @@
-# Test-only dependencies. Runtime deps belong to the distribution that needs them
-# (autoresearch/pyproject.toml, the `service` extra); the service venv is the test
-# interpreter, so the runtime deps are listed here too for the CI tier that
-# installs tests only.
-fastapi>=0.115
-uvicorn[standard]>=0.30
-fastmcp>=4.0.0,<5
-apscheduler>=3.10,<4
-pydantic>=2
-httpx>=0.27
+# Test-only dependencies for the CORE tiers (unit + integration).
+# The service's runtime deps are NOT here (PRD 32 SC-lpd-15): an adopter who
+# never runs the REST/MCP layer installs this file alone, and the service test
+# modules skip at import (pytest.importorskip) instead of erroring. The
+# service's own deps — mirrored from autoresearch/pyproject.toml's `service`
+# extra — live in tests/requirements-service.txt, which this repo's CI installs
+# alongside this file so its own service tests keep running.
 pytest==9.2.0

@@ -12,6 +12,13 @@
 
 ## What this is
 
+> **Opt-in layer (PRD 32).** The template's primary path is the engine CLI +
+> `program.md`; this service is optional. Install `tests/requirements-service.txt`
+> (or the `service` extra) to run its tests — without them they skip — and set
+> the repository variable `SERVICE_ENABLED=true` to gate CI on the `e2e` job.
+> Workloads come from `autoresearch/targets/*.json` profiles that declare
+> `commands`; a profile there is executable configuration, reviewed like code.
+
 One ASGI process exposing the **engine's** autoresearch loop
 (`autoresearch.loop` / `autoresearch.measure` — see `../engine/README.md` and
 `../contract/program.md`) to **two consumers at once**:

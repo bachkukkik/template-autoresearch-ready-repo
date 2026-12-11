@@ -14,12 +14,14 @@ import json
 import math
 import os
 import re
+import statistics
 import sys
 import time
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from . import decide as decide_mod
+from . import measure as measure_mod
 
 EVENT_TYPES = ("init", "baseline", "trial", "stop", "resume", "attempt")
 
@@ -47,6 +49,20 @@ CRASH_OUTCOMES = ("crash", "agent_error")
 #: owe a provenance block. ``inconclusive`` is recorded but decides nothing, so
 #: there is no claim about the candidate for provenance to underwrite.
 DECISION_OUTCOMES = ("keep", "discard")
+
+#: The outcomes that settle a trial: a verdict was reached about a candidate,
+#: so the event owes the numbers it was made of — a margin, and a cost. Named
+#: by the decision rule, so the two lists cannot drift apart.
+SETTLED_OUTCOMES = (
+    decide_mod.KEEP,
+    decide_mod.DISCARD,
+    decide_mod.INCONCLUSIVE,
+)
+
+#: The cost fields a settled event may record (PRD 30 SC-mcv-2): the tokens the
+#: harness reported and the wall time the loop measured. Each is a measurement,
+#: not a statistic — a non-negative amount, or null when nothing was reported.
+COST_FIELDS = ("tokens", "wall_seconds")
 
 #: Fields every decision's ``provenance`` block must carry. Identifiers and
 #: version strings only — a credential *name* may appear, never its value. Extra
@@ -254,10 +270,20 @@ class Ledger:
 
 
 def _numeric(value) -> Optional[float]:
+    """``value`` as a float, or ``None`` when it is not one replay can use.
+
+    A bool is not a number here (Python reads ``True`` as ``1``; a measurement
+    it is not), and an int too large for a float raises ``OverflowError``
+    instead of converting. Either way there is no number to replay, so the
+    answer is ``None`` and the caller names the defect at its seq.
+    """
     if isinstance(value, bool) or value is None:
         return None
     if isinstance(value, (int, float)):
-        return float(value)
+        try:
+            return float(value)
+        except OverflowError:
+            return None
     return None
 
 
@@ -295,6 +321,251 @@ def _margin_problem(
         return (
             f"seq {seq}: keep's improvement {delta:g} does not exceed its "
             f"recorded margin {recorded:g}"
+        )
+    return None
+
+
+#: The quantile a trial was gated by when it names none. Every run before PRD 29
+#: used the normal one, and so does every run that did not opt in (SC-hyp-7).
+DEFAULT_MARGIN_QUANTILE = decide_mod.QUANTILE_Z
+
+#: How close a recorded margin must be to the re-derived one to be the same
+#: number. The loop writes the float it used, but a margin that took a detour
+#: through a decimal formatter must not be called forged over its last bit.
+MARGIN_REL_TOLERANCE = 1e-9
+MARGIN_ABS_TOLERANCE = 1e-12
+
+
+def _recorded_values(event: Dict) -> Optional[List[float]]:
+    """The raw repeat series an event recorded, or ``None`` when there is none.
+
+    ``None`` is not an empty series: it says the event never wrote the numbers a
+    margin was derived from, which is what a pre-PRD-20 ledger and a hand-built
+    fixture look like. Only a series that is really there can be recomputed from
+    — and a series carrying a number replay cannot measure (NaN, an infinity, an
+    int too large for a float) is not one, so it reads as absent here and
+    :func:`_values_problem` names it at the event's seq.
+    """
+    raw = event.get("values")
+    if not isinstance(raw, (list, tuple)):
+        return None
+    values: List[float] = []
+    for item in raw:
+        value = _numeric(item)
+        if value is None or not math.isfinite(value):
+            return None
+        values.append(value)
+    return values or None
+
+
+def _values_problem(event: Dict, seq) -> Optional[str]:
+    """Why an event's recorded repeat series is unusable, or ``None``.
+
+    Absent, null and an empty list claim nothing: a ledger written before raw
+    values were recorded, and a hand-built fixture, opt out of every check that
+    would need them — the same compatibility :func:`_recorded_values` describes.
+    A series that is present but not a list, or that holds an entry replay
+    cannot measure, is a broken claim about the numbers a verdict was made of;
+    it is reported at its seq rather than raised from inside ``statistics``.
+    """
+    if "values" not in event:
+        return None
+    raw = event.get("values")
+    if raw is None:
+        return None
+    if not isinstance(raw, (list, tuple)):
+        return (
+            f"seq {seq}: 'values' is not a list of numbers "
+            f"(got {type(raw).__name__})"
+        )
+    for index, item in enumerate(raw):
+        value = _numeric(item)
+        if value is None or not math.isfinite(value):
+            return (
+                f"seq {seq}: 'values' entry at index {index} "
+                "is not a finite number"
+            )
+    return None
+
+
+def _replayed_measurement(event: Dict) -> measure_mod.Measurement:
+    """Rebuild one event's :class:`measure.Measurement` from what it recorded.
+
+    The same construction the loop makes of its incumbent
+    (:func:`loop._measurement_of`): the median it kept and the raw ``values``
+    behind it, so the spread is derived rather than trusted, and an event that
+    recorded only a metric rebuilds a one-repeat measurement — no sample, no
+    standard error. Replay and the live decision must rebuild the *same*
+    measurement, or holding one to the other would be two formulas again.
+    """
+    metric = _numeric(event.get("metric"))
+    values = _recorded_values(event) or []
+    if not values and metric is not None:
+        values = [metric]
+    return measure_mod.Measurement(value=metric, values=values, ok=True)
+
+
+def _same_number(recorded: float, expected: float) -> bool:
+    """True when two floats are the same number within the ledger's tolerance.
+
+    The engine writes a float it computed; a replay re-derives it. The two are
+    the same number even when one took a detour through a decimal formatter, so
+    the tolerance is relative with an absolute floor — the rule the margin
+    comparison already uses, applied to equality rather than a one-sided bound.
+    """
+    return abs(recorded - expected) <= max(
+        MARGIN_ABS_TOLERANCE, abs(expected) * MARGIN_REL_TOLERANCE
+    )
+
+
+def _metric_problem(event: Dict, seq, metric: float) -> Optional[str]:
+    """Why a keep's recorded ``metric`` is not the median of its own ``values``.
+
+    The loop reduces a repeat series to its median (``statistics.median``, the
+    number :func:`measure.median_index` points at) and records that number as
+    ``metric``, so the two are the same float. A keep whose metric differs from
+    its own median was granted on a number its evidence does not contain — the
+    strongest remaining forgery path once the margin is re-derived, because the
+    metric is the number the floor rule compares. Only a keep that recorded a
+    *usable* series can be checked; the unusable ones are already named by
+    :func:`_values_problem`.
+    """
+    values = _recorded_values(event)
+    if not values:
+        return None
+    expected = statistics.median(values)
+    if _same_number(metric, expected):
+        return None
+    return (
+        f"seq {seq}: keep records metric {metric:g} but its values "
+        f"re-derive {expected:g}"
+    )
+
+
+def _margin_quantile_problem(event: Dict, seq) -> Optional[str]:
+    """Why a trial's recorded ``margin_quantile`` is not one the rule defines.
+
+    Absent (and an explicit null) is ``z``, the multiplier every run before PRD
+    29 was gated by, so a legacy event replays unchanged. A value the rule does
+    not define names no margin this engine could have computed — reading it as
+    the default would forgive a corrupted record, and passing it to
+    :func:`decide.margin` would raise.
+    """
+    if "margin_quantile" not in event:
+        return None
+    recorded = event.get("margin_quantile")
+    if recorded is None:
+        return None
+    if recorded not in decide_mod.QUANTILES:
+        return (
+            f"seq {seq}: trial records an unknown 'margin_quantile' {recorded!r} "
+            f"(expected one of {decide_mod.QUANTILES})"
+        )
+    return None
+
+
+def _margin_recompute_problems(
+    event: Dict, seq, incumbent_event: Optional[Dict], floor: Optional[float],
+    delta: float,
+) -> List[str]:
+    """Why a keep's recorded margin is not the one its own numbers imply.
+
+    The margin used to be trusted as recorded: whoever wrote the event also wrote
+    the number, so a ledger could keep a candidate by claiming a margin it never
+    earned. Replay therefore *recomputes* it — ``max(floor, q * SE)`` over the
+    candidate's recorded ``values`` and the incumbent's, with the recorded floor,
+    quantile and relative-floor reading the loop used — and holds the keep to
+    that number: a recorded margin below it was not produced by this rule, and a
+    delta inside it was never a keep.
+
+    Every input is the written one, so this can only disagree with an event whose
+    margin was not produced by the rule; the loop computes the threshold once and
+    records that same number. The comparison is one-sided on purpose: only a
+    margin *smaller* than the re-derived one is refused, because a larger
+    recorded margin is a stricter gate than the rule's — that keeps a ``t``
+    ledger written before PRD 32 replayable.
+
+    Returns no problems when either event recorded no *usable* series (a legacy
+    ledger, a hand-built fixture, a series :func:`_values_problem` names,
+    when there is no incumbent, or when the event recorded no margin: the margin
+    is a function of both dispersions, so with one side missing there is nothing
+    to re-derive and :func:`_margin_problem` is the whole check. An absent or
+    empty series is how a pre-PRD-20 ledger opts out, which is why this proves
+    the numbers agree — not that they were measured.
+    """
+    if (
+        _recorded_values(event) is None
+        or incumbent_event is None
+        or _recorded_values(incumbent_event) is None
+        or floor is None
+    ):
+        return []
+    recorded = _numeric(event.get("margin"))
+    if recorded is None:
+        # Absent, null or malformed: nothing was claimed to recompute, and a
+        # malformed one is already named by :func:`_margin_problem`.
+        return []
+    quantile = event.get("margin_quantile")
+    if quantile is None:
+        # Absent and null both mean the default; the same reading
+        # :func:`_margin_quantile_problem` gives, so a falsy mock value cannot
+        # pass here as ``z`` and be reported as unknown there.
+        quantile = DEFAULT_MARGIN_QUANTILE
+    if quantile not in decide_mod.QUANTILES:
+        # Named by :func:`_margin_quantile_problem`; passing it on would raise.
+        return []
+    expected = decide_mod.margin(
+        _replayed_measurement(event),
+        _replayed_measurement(incumbent_event),
+        floor,
+        mode="relative",
+        quantile_name=quantile,
+    )
+    # One tolerance, relative to the margin with an absolute floor: a number
+    # that took a detour through a decimal formatter is still the same number.
+    tolerance = max(MARGIN_ABS_TOLERANCE, abs(expected) * MARGIN_REL_TOLERANCE)
+    problems: List[str] = []
+    if recorded < expected - tolerance:
+        problems.append(
+            f"seq {seq}: keep records margin {recorded:g} but its values "
+            f"re-derive {expected:g}"
+        )
+    if delta < expected - tolerance:
+        problems.append(
+            f"seq {seq}: keep's improvement {delta:g} does not exceed the margin "
+            f"its values re-derive {expected:g}"
+        )
+    return problems
+
+
+def _cost_problem(event: Dict, seq, field: str) -> Optional[str]:
+    """Why a present cost field is malformed, or ``None``.
+
+    A cost is a *measurement*: an amount that was reported or measured, so it is
+    a finite number ``>= 0`` or null. Absence and null are both "not measured"
+    and always valid (PRD 30 SC-mcv-2): a ledger written before cost existed, a
+    harness that reports no usage, and a cost dict missing one of its fields are
+    not claims about zero. A string, a boolean, a negative amount or a non-finite
+    number is not a measurement — NaN especially, which would silently poison
+    every rate summed from it — so the complaint names the event and the field
+    rather than carrying the value into an average.
+    """
+    cost = event.get("cost")
+    if not isinstance(cost, dict) or field not in cost:
+        return None
+    value = cost.get(field)
+    if value is None:
+        return None
+    amount = _numeric(value)
+    if amount is None:
+        return (
+            f"seq {seq}: iteration {event.get('iteration')} records cost {field} "
+            f"{value!r}, which is neither a number nor null"
+        )
+    if not math.isfinite(amount) or amount < 0:
+        return (
+            f"seq {seq}: iteration {event.get('iteration')} records cost {field} "
+            f"{value!r}, which is not finite and >= 0"
         )
     return None
 
@@ -342,15 +613,31 @@ def validate(events: Sequence[Dict], require_provenance: bool = False) -> List[s
     one baseline before any trial, a known outcome per trial, every ``keep``
     legal under :func:`decide.decide` with the recorded noise floor and passing
     its guard — and, when the event records a ``margin`` (PRD 20 SC-evl-2), also
-    improving by more than that margin — and stops that close one segment at a
-    time: a resumed run appends a ``resume`` after a ``stop``, so at most one
-    stop per segment, a stop may only be followed by a resume or by nothing, and
-    only the last segment may be left open.
+    improving by more than that margin *and* recording the margin its own
+    ``values`` re-derive under the ``margin_quantile`` it names (PRD 32
+    SC-lpd-3..4) — and, when a settled trial records a ``cost`` (PRD 30
+    SC-mcv-2), a finite, non-negative number per field or null (PRD 32
+    SC-lpd-5) — and stops that close one segment at a time: a resumed run
+    appends a ``resume`` after a ``stop``, so at most one stop per segment, a
+    stop may only be followed by a resume or by nothing, and only the last
+    segment may be left open.
 
     ``require_provenance`` additionally demands the six-field provenance block
     on every keep/discard decision. It defaults to ``False`` so ledgers written
     before provenance existed keep replaying; a caller that cares about
     provenance opts in rather than having the check silently skipped.
+
+    Two limits are deliberate. The margin comparison is **one-sided**: a keep is
+    refused only when its recorded margin is *too small*, so an event claiming a
+    larger — stricter — margin still replays, which keeps a ``t``-quantile
+    ledger written before PRD 32 readable. And an event opts out of every check
+    that needs its raw series by omitting ``values``, recording an empty list,
+    or omitting ``margin``: that is how a ledger written before those fields
+    existed stays replayable, and it is why this proves the numbers *agree*, not
+    that they were measured. A keep's ``metric`` is cross-checked against its
+    own ``values`` (their median, the reduction the loop makes) whenever the
+    series is present and usable, so a forged metric cannot ride a real series
+    through; a keep that records no series has nothing to compare it to.
     """
     problems: List[str] = []
     if not events:
@@ -387,6 +674,11 @@ def validate(events: Sequence[Dict], require_provenance: bool = False) -> List[s
             problems.append("baseline event has no numeric 'metric'")
         if not baselines[0].get("commit"):
             problems.append("baseline event has no 'commit'")
+        baseline_values_problem = _values_problem(
+            baselines[0], baselines[0].get("seq")
+        )
+        if baseline_values_problem:
+            problems.append(baseline_values_problem)
 
     stops = [e for e in events if e.get("type") == "stop"]
     # A stop closes one segment; continuing a stopped run appends a `resume`, so
@@ -431,6 +723,11 @@ def validate(events: Sequence[Dict], require_provenance: bool = False) -> List[s
         direction = baselines[0].get("direction")
         noise_floor = _numeric(baselines[0].get("noise_floor"))
 
+    # The event the next trial is re-decided against: the baseline, then each
+    # keep. Its raw ``values`` are what the margin's standard error is rebuilt
+    # from, so the chain has to carry the event and not only its median.
+    incumbent_event = baselines[0] if baselines else None
+
     seen_iterations: List[int] = []
     for event in events:
         if event.get("type") != "trial":
@@ -440,6 +737,16 @@ def validate(events: Sequence[Dict], require_provenance: bool = False) -> List[s
         if outcome not in OUTCOMES:
             problems.append(f"seq {seq}: unknown outcome {outcome!r}")
             continue
+        quantile_problem = _margin_quantile_problem(event, seq)
+        if quantile_problem:
+            problems.append(quantile_problem)
+        if outcome in SETTLED_OUTCOMES:
+            # A verdict was reached, so the cost recorded beside it owes the
+            # shape of a measurement (PRD 32 SC-lpd-5).
+            for field in COST_FIELDS:
+                cost_problem = _cost_problem(event, seq, field)
+                if cost_problem:
+                    problems.append(cost_problem)
         iteration = event.get("iteration")
         if not isinstance(iteration, int):
             problems.append(f"seq {seq}: trial has no integer 'iteration'")
@@ -459,8 +766,17 @@ def validate(events: Sequence[Dict], require_provenance: bool = False) -> List[s
                 problems.append(
                     f"seq {seq}: keep recorded with guard={event.get('guard')!r} (must be 'pass')"
                 )
+            values_problem = _values_problem(event, seq)
+            if values_problem:
+                problems.append(values_problem)
             if metric is None:
                 problems.append(f"seq {seq}: keep recorded without a numeric 'metric'")
+            elif not math.isfinite(metric):
+                # A non-finite metric is not a measurement the floor rule can
+                # compare: under `higher`, an infinity would clear every gate.
+                problems.append(
+                    f"seq {seq}: keep records a non-finite 'metric' {metric!r}"
+                )
             elif (
                 incumbent_metric is None
                 or event_floor is None
@@ -472,16 +788,36 @@ def validate(events: Sequence[Dict], require_provenance: bool = False) -> List[s
                     f"seq {seq}: keep is not better than the incumbent "
                     f"{incumbent_metric:g} beyond the noise floor {event_floor:g}"
                 )
+            elif values_problem:
+                # Named above. The margin cannot be re-derived from a series
+                # replay cannot read, so the keep does not advance the chain.
+                pass
             else:
-                # The legacy rule is necessary but no longer sufficient: a keep
-                # that recorded the margin it was granted must also clear it.
+                # The floor rule is necessary but no longer sufficient: the
+                # margin must be what the numbers imply, and the metric the
+                # median they reduce to.
                 margin_problem = _margin_problem(
                     event, seq, metric, incumbent_metric, event_direction
                 )
+                metric_problem = _metric_problem(event, seq, metric)
                 if margin_problem:
                     problems.append(margin_problem)
+                elif metric_problem:
+                    problems.append(metric_problem)
                 else:
-                    incumbent_metric = metric
+                    delta = (
+                        incumbent_metric - metric
+                        if event_direction == "lower"
+                        else metric - incumbent_metric
+                    )
+                    recomputed = _margin_recompute_problems(
+                        event, seq, incumbent_event, event_floor, delta
+                    )
+                    if recomputed:
+                        problems.extend(recomputed)
+                    else:
+                        incumbent_metric = metric
+                        incumbent_event = event
         elif metric is not None and outcome in (
             "discard",
             "inconclusive",

@@ -32,6 +32,9 @@ os.environ["RESEARCH_RUN_TIMEOUT"] = "30"
 os.environ["AUTH_DISABLED"] = "1"
 os.environ.pop("RESEARCH_ALLOWED_AGENTS", None)
 
+pytest.importorskip("fastapi", reason="service layer is opt-in (PRD 32 SC-lpd-15)")  # noqa: E402
+pytest.importorskip("httpx", reason="service layer is opt-in (PRD 32 SC-lpd-15)")  # noqa: E402
+
 from fastapi.testclient import TestClient  # noqa: E402
 
 from autoresearch_service import main, policy, workspace, workloads  # noqa: E402

@@ -1,0 +1,32 @@
+{
+  "case": {
+    "id": "TRB-01-002",
+    "round": 2,
+    "filer": "A",
+    "respondent": "B",
+    "kind": "metric",
+    "claim": "The accuracy ceiling the later rounds are judged against is not stable: two seeds of the same trunk read 0.933333 and 1.000000, so a ruling of 1.000000 cannot be told apart from 0.933333 at this sample size.",
+    "bond": 5,
+    "at": "t1"
+  },
+  "steelman": {
+    "text": "The claim is that the metric has no usable headroom at the ceiling: a trunk that reads 1.000000 on one seed reads 0.933333 on another, so the round-2 settlement's zero was a decision the measurement cannot support.",
+    "by": "B",
+    "at": "t2"
+  },
+  "protocol": {
+    "review_class": "noisy",
+    "metric": "accuracy",
+    "direction": "higher",
+    "original": 1.0,
+    "reads": [
+      0.933333,
+      1.0
+    ],
+    "repeats": 2,
+    "noise_floor": 0.01
+  },
+  "register_at": "t3",
+  "rule_at": "t4",
+  "close_at": "t5"
+}

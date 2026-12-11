@@ -110,6 +110,75 @@ timestamp, no absolute path and no wall second, so two runs diff clean —
 `tests/unit/test_arena_examples.py` asserts exactly that against the vendored
 files.
 
+## The challengeable ruling
+
+A round's settlement is arithmetic, but a *ruling* — the referee's reading of a
+candidate, and the metric a later round is judged against — can be wrong. This
+example ships the two pieces that make such a ruling contestable, and one worked
+contest end to end in `ex2-iris-knn-cs/tribunal/`.
+
+**The chain** (`chain.py`) seals every record to the one before it.
+`prev_sha256` is inside the hashed text, so a seal cannot be re-pointed without
+breaking the link it belongs to as well as the one after it; `rules_sha256` is
+taken over the *parsed* rules preset, so re-indenting a rules file is not a rule
+change while moving a value is, and the close record carries that digest; a
+closed chain ends with a close record holding the count and the Merkle root of
+what it covers. `verify` names the first link, close or covered record that
+does not hang together.
+
+The chain proves consistency, not authenticity. A writer who edits a payload,
+re-seals every link and recomputes the close produces a chain `verify` accepts:
+no digest inside the record can expose a forgery that is consistent with
+itself. `play.py chain --check` therefore carries a second lock — it rebuilds
+the chain from `scoreboard.json` and the closed case files and refuses any
+record or byte that differs — and a deployment that published the close root
+outside the record passes it as `expected_root` (and the preset digest as
+`expected_rules_sha256`), which is what makes a re-seal detectable to a party
+who never saw the sources. Without such an anchor, a re-sealed chain is not
+detectable by `verify` alone; the README says so rather than claiming
+otherwise.
+
+**The tribunal** (`tribunal.py`) is a case document plus a table of legal edges:
+
+| state | reaches |
+|---|---|
+| `filed` | `steelmanned` |
+| `steelmanned` | `registered` |
+| `registered` | `ruled` |
+| `ruled` | `appealed`, `closed` |
+| `appealed` | `final` |
+
+A skipped or backwards step raises and leaves the case unchanged. The protocol
+is hashed at registration (`protocol_sha256`), and a run refuses a protocol
+whose hash has moved. Review classes: **exact** upholds on any differing read;
+**noisy** upholds only when `|median - original| > max(noise_floor, 1.96 x SE)`
+with `SE = stdev(reads) / sqrt(n)`. Fewer than two reads of a noisy leg, or a
+result inside that margin, **affirms** — a case is not upheld by the absence of
+evidence.
+
+The bond cuts both ways: it leaves the filer's bank at filing, an uphold
+refunds it, and a reject or an affirm moves it to the pot — never to the rival.
+It settles once: a case carrying `bond_settled` is refused a second pay.
+One appeal per team per season, on a route that must differ from the referee's:
+an appeal to the same reader decides nothing.
+
+```bash
+cd autoresearch/contract/examples
+python3 arena/play.py tribunal ex2-iris-knn-cs --out "$TMPDIR/ex2-cases"
+python3 arena/play.py chain ex2-iris-knn-cs --check
+```
+
+`tribunal` replays every `ex2-iris-knn-cs/tribunal/*.input.json` and writes the
+resulting `case-NNN.json`; `chain` builds `chain.json` over the vendored rounds
+and closed cases, the close carrying the count, the Merkle root and the
+`rules_sha256` of the preset the scoreboard names. `--check` walks the vendored
+one and then rebuilds it from those sources, exiting non-zero with the first
+broken index or the index that no longer matches the source record.
+
+**These are scripted cases only.** The tribunal has never decided a live round,
+here or downstream: what is proved is the decision rules and the record shape,
+not a hearing.
+
 ## Live mode — the recipe, **untested in CI**
 
 CI runs the scripted replay: a model call per round is too slow and too

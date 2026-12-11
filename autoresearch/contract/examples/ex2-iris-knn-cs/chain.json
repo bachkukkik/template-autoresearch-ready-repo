@@ -1,0 +1,123 @@
+{
+  "records": [
+    {
+      "floor": 0.01,
+      "kind": "round",
+      "landed": {
+        "A": true,
+        "B": false
+      },
+      "opener": "A",
+      "payoff": [
+        7.142895,
+        7.142895
+      ],
+      "prev_sha256": null,
+      "round": 1,
+      "seq": 1,
+      "strategies": {
+        "A": "k",
+        "B": "k"
+      },
+      "trunk_metric": 0.933333,
+      "winner": "A"
+    },
+    {
+      "floor": 0.015,
+      "kind": "round",
+      "landed": {
+        "A": false,
+        "B": false
+      },
+      "opener": "B",
+      "payoff": [
+        0.0,
+        0.0
+      ],
+      "prev_sha256": "d1d89aa84e996825a3cfc7b940f94ce9d7f42fa7bbd64710140935b9b2fa215c",
+      "round": 2,
+      "seq": 2,
+      "strategies": {
+        "A": "vote",
+        "B": "k"
+      },
+      "trunk_metric": 1.0,
+      "winner": "B"
+    },
+    {
+      "floor": 0.02,
+      "kind": "round",
+      "landed": {
+        "A": false,
+        "B": false
+      },
+      "opener": "A",
+      "payoff": [
+        0.0,
+        0.0
+      ],
+      "prev_sha256": "10a29df6cb9d727d1e9908da5b126871edb0e1a8af6c7d36bfe98854b77bd89d",
+      "round": 3,
+      "seq": 3,
+      "strategies": {
+        "A": "distance",
+        "B": "vote"
+      },
+      "trunk_metric": 1.0,
+      "winner": "A"
+    },
+    {
+      "floor": 0.025,
+      "kind": "round",
+      "landed": {
+        "A": false,
+        "B": false
+      },
+      "opener": "B",
+      "payoff": [
+        0.0,
+        0.0
+      ],
+      "prev_sha256": "d984b16448f7bedefeec9410a6179023eec6025131897849a3944e9df3eaac45",
+      "round": 4,
+      "seq": 4,
+      "strategies": {
+        "A": "k",
+        "B": "distance"
+      },
+      "trunk_metric": 1.0,
+      "winner": "B"
+    },
+    {
+      "filer": "B",
+      "id": "TRB-01-001",
+      "kind": "case",
+      "outcome": "uphold",
+      "prev_sha256": "261e1e3514f62ae830d6a6dbd5ebbec5110544866863bc971f556dedbc2385d9",
+      "protocol_sha256": "c85feec2a932bc77fb1116c1c4019aec379e02aa108ed825489ce321591b092d",
+      "respondent": "A",
+      "round": 1,
+      "seq": 5,
+      "state": "closed"
+    },
+    {
+      "filer": "A",
+      "id": "TRB-01-002",
+      "kind": "case",
+      "outcome": "affirm",
+      "prev_sha256": "ae23628d572cf44e4925e360c6f0247415c61c3b53fc183118cbe71ca0fa1ff7",
+      "protocol_sha256": "43cd9ba85f1f83d486ca79ce29f1d9ce2fac3c1ab7efbc3b5f065b32dfd218df",
+      "respondent": "B",
+      "round": 2,
+      "seq": 6,
+      "state": "closed"
+    },
+    {
+      "count": 6,
+      "kind": "close",
+      "merkle_root": "75e8ced381d8c48d16c2a48ab0449e11d714e46e869373b9836b3b45a855186d",
+      "prev_sha256": "0188163cce5120ac0f8358e68d05caefebc5d0159e3ec332eac342e67572b787",
+      "rules_sha256": "7256d9bcc0733ee556ea0129a572fb6ef914fc31d53577e247543c67f56021ee"
+    }
+  ]
+}

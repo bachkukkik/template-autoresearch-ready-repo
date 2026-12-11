@@ -19,6 +19,41 @@ git config core.symlinks true            # step 1
 bash scripts/verify-clone.sh             # step 2 — read-only, one PASS/FAIL line per check
 ```
 
+## Launchpad
+
+The launchpad is what you **borrow instead of build**. Its real-world shape is a
+coding agent working in *your* repo, pointed at a `program.md`, with the engine
+CLI owning commit, measure, keep/discard and the record — not a service, and not
+a hosted platform (PRD 32, SC-lpd-14).
+
+**Proven core** — inherit this. The proof run at the end of this section
+exercises the engine loop, the replay-validated ledger and the chained
+record; the contract and the target profile are proven by their own records.
+
+| Piece | What it gives you | Proven by |
+|---|---|---|
+| Contract | `program.md` / `train.py` / `prepare.py`, fixed budget, immutable evaluator | `docs/02-autoresearch-contract.md`, `autoresearch/contract/prepare.py` |
+| Engine loop | the script, not the agent, commits, measures and reverts | `docs/17-autoresearch-engine.md`, `tests/integration/test_engine_loop.py` |
+| Eval layer — replay-validated ledger | every keep is re-decided and its margin re-derived from the recorded repeat series | `docs/21-agent-evals.md`, PRD 32 SC-lpd-3..5, `tests/unit/test_launchpad_ledger.py` |
+| Target profile | one declared profile the run is priced against, hashed into provenance | PRD 22, `docs/prd/22-target-profile.md` |
+| Chained round record | each round record seals the one before it | `autoresearch/contract/examples/arena/chain.py`, `tests/unit/test_arena_chain.py` |
+
+**Optional layers** — adopt one only if you ship that layer. Only the arena's
+scripted tribunal replay is on the proof run's path; it needs no service.
+
+| Piece | What it adds | Proven / gated by |
+|---|---|---|
+| Arena + challengeable tribunal | a contested ruling a team can appeal | PRDs 31/32, `autoresearch/contract/examples/arena/` — scripted cases only, never a live round |
+| Unattended supervisor | a scheduled run with no operator at the keyboard | PRD 21, `autoresearch/supervisor/` |
+| REST/MCP service | the loop behind an API | PRDs 05/24, opt-in via the `service` extra and repo variable `SERVICE_ENABLED` |
+
+Your first green run is the proof itself — git and Python only, no network, no
+model, no Docker, and seconds rather than minutes:
+
+```bash
+python3 -m pytest tests/integration/test_launchpad_proof.py
+```
+
 ## Prerequisites
 
 | Need | Why | Required |
@@ -62,7 +97,7 @@ runs on a fresh clone, on a deploy host and in CI. It checks, one PASS/FAIL line
 4. `.credentials/` ships its `.example` shape and ignores real files;
 5. `graphify-out/` artifacts are ignored by rule;
 6. `python3` and `tests/run.sh` are present — then prints the next command
-   (`bash tests/run.sh --with-e2e`).
+   (`bash tests/run.sh`; `--with-e2e` only with the service layer on).
 
 Checks 1–3 mirror the `doctrine` job, so a clone that passes here is a clone CI accepts.
 Non-zero exit and a named failure per problem; the first FAIL is the one to fix first.

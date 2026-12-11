@@ -244,6 +244,44 @@ def test_engine_argv_puts_the_run_state_in_the_harness(tmp_path, checkout):
     assert checkout not in state.parents
 
 
+def test_service_commands_never_change_the_engine_plan(tmp_path, checkout):
+    """AC-TPR-017: `commands` is the service's, not the plan's.
+
+    PRD 22 says `--verify` is *derived* from the referee, so a profile's
+    optional `commands` — what the service runs against a copied workload repo —
+    is carried beside the plan and validated, never substituted into it. The
+    argv for a profile that declares `commands` is the argv of the same profile
+    without them, byte for byte.
+    """
+    resolution, _ = ok_profile(
+        tmp_path,
+        checkout,
+        commands={"verify": "python3 -m train", "guard": "python3 prepare.py"},
+    )
+    assert resolution.ok, resolution.reasons()
+    assert resolution.harness["commands"] == {
+        "verify": "python3 -m train",
+        "guard": "python3 prepare.py",
+    }
+    plain, _ = ok_profile(tmp_path / "plain", checkout)
+    assert resolution.engine_argv() == plain.engine_argv()
+
+    argv = resolution.engine_argv()
+    assert argv[argv.index("--verify") + 1] == resolution.harness["verify"]
+    assert str(checkout) in resolution.harness["verify"]
+    assert "python3 -m train" not in argv
+    assert resolution.harness["guard_command"].endswith("guard")
+
+
+def test_a_malformed_commands_block_is_refused_by_key(tmp_path, checkout):
+    """AC-TPR-017: the optional key is type-checked where every other key is."""
+    resolution, _ = ok_profile(tmp_path, checkout, commands={"bogus": "x"})
+    assert not resolution.ok
+    assert "commands" in resolution.refused
+    missing = ok_profile(tmp_path / "b", checkout, commands={"verify": ""})[0]
+    assert not missing.ok and "commands.verify" in missing.refused
+
+
 # ─── the evaluator guard ─────────────────────────────────────────────────────
 
 

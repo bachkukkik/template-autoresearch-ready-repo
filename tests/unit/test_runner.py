@@ -13,6 +13,9 @@ from pathlib import Path
 
 import pytest
 
+pytest.importorskip("fastapi", reason="service layer is opt-in (PRD 32 SC-lpd-15)")
+pytest.importorskip("httpx", reason="service layer is opt-in (PRD 32 SC-lpd-15)")
+
 from autoresearch import config, measure
 
 _SCRATCH = Path(tempfile.mkdtemp(prefix="ar-unit-runner-"))

@@ -17,8 +17,11 @@ import subprocess
 import time
 import urllib.request
 
-import httpx
 import pytest
+
+pytest.importorskip("httpx", reason="service layer is opt-in (PRD 32 SC-lpd-15)")
+
+import httpx
 
 BASE_URL = "http://127.0.0.1:18000"
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

@@ -67,7 +67,8 @@ docker compose ps --format '{{.Health}}' service    # healthy
 bats tests/e2e/                                      # 4 ok
 docker compose down
 
-# everything (CI-shaped; install tests/requirements.txt into system python first)
+# everything (CI-shaped; install tests/requirements.txt and
+# tests/requirements-service.txt into system python first — PRD 32 SC-lpd-15)
 bash tests/run.sh --with-e2e                         # RESULT: PASSED
 
 # local CI — run the pre-PR chain stated in AGENTS.md §6

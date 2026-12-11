@@ -36,12 +36,14 @@ from autoresearch import report as report_mod  # noqa: E402
 STATE = ".autoresearch"
 
 #: Every key a repeats-1 keep carries — PRD 29 adds ``hypothesis`` only when the
-#: flag is on, PRD 30 adds ``cost`` to every settled trial, and neither flag's
-#: absence may add a third.
+#: flag is on, PRD 30 adds ``cost`` to every settled trial, PRD 32 adds the
+#: ``margin_quantile`` the margin was gated by, and no flag's absence may add
+#: anything else.
 OFF_TRIAL_KEYS = [
     "agent_api_calls", "agent_seconds", "agent_tokens", "commit", "cost",
     "description",
-    "direction", "guard", "honest", "iteration", "log_tail", "margin", "metric",
+    "direction", "guard", "honest", "iteration", "log_tail", "margin",
+    "margin_quantile", "metric",
     "noise_floor", "outcome", "provenance", "raw", "repeats", "se", "seconds",
     "seq", "spread", "ts", "type", "values",
 ]

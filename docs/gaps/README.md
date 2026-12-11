@@ -101,6 +101,10 @@ Resolved gaps leave this directory but stay in the repo, their path structure
 preserved under `docs/gaps/_archive/` (rule 5). A withdrawn gap leaves a
 tombstone there instead of returning its `NN` to circulation (rule 6):
 
+- **Archived 2026-12-11** — resolutions landed with PRD 32 (launchpad
+realignment), files moved to [`_archive/`](_archive/):
+`32-replay-trusts-recorded-margin.md`, `32-kb-misquotes-upstream.md`,
+`32-arena-referee-unchallengeable.md`.
 - **Archived 2026-09-18** — resolutions landed in PR #9, files moved to
 [`_archive/`](_archive/): `04-corpus-counts-stale.md`,
 `05-sc7-start-command-drift.md`, `05-sc8-upgrade-paths-undocumented.md`,
