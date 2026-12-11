@@ -132,6 +132,7 @@ def provenance_block(
     referee_version: str,
     profile_path: os.PathLike | str,
     timestamp: Optional[str] = None,
+    program_sha256: Optional[str] = None,
 ) -> Dict[str, str]:
     """Build the ``provenance`` sub-dict stamped onto a keep/discard event.
 
@@ -147,6 +148,10 @@ def provenance_block(
     names nothing, or carries a pasted payload, proves nothing about the run
     while making the block look complete. Extra keys are tolerated by design, so
     later cost/token provenance can be layered on without a schema break.
+
+    ``program_sha256`` is one such layer and stays **optional**: it attributes
+    the run to the program it followed (#71), but a ledger written before it
+    existed must replay unchanged, so an absent value writes no key at all.
     """
     for field, value in (("model", model), ("model_route", model_route)):
         if not isinstance(value, str):
@@ -182,7 +187,7 @@ def provenance_block(
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
     except OSError as exc:
         raise LedgerError(f"cannot hash profile {path}: {exc}") from exc
-    return {
+    block = {
         "model": model,
         "model_route": model_route,
         "engine_version": engine_version,
@@ -190,6 +195,9 @@ def provenance_block(
         "profile_sha256": digest,
         "timestamp": timestamp if timestamp is not None else utc_now(),
     }
+    if program_sha256 is not None:
+        block["program_sha256"] = program_sha256
+    return block
 
 
 class Ledger:
@@ -603,6 +611,15 @@ def _provenance_problems(events: Sequence[Dict]) -> List[str]:
             problems.append(
                 f"seq {seq}: provenance profile_sha256 is not a 64-hex digest"
             )
+        # Optional (#71): an event written before the key existed replays as-is,
+        # but a key that *is* present must be a digest — a null or a pasted
+        # program would otherwise read as an attribution that proves nothing.
+        if "program_sha256" in block:
+            program = block.get("program_sha256")
+            if not (isinstance(program, str) and _SHA256_RE.fullmatch(program)):
+                problems.append(
+                    f"seq {seq}: provenance program_sha256 is not a 64-hex digest"
+                )
     return problems
 
 
@@ -625,7 +642,10 @@ def validate(events: Sequence[Dict], require_provenance: bool = False) -> List[s
     ``require_provenance`` additionally demands the six-field provenance block
     on every keep/discard decision. It defaults to ``False`` so ledgers written
     before provenance existed keep replaying; a caller that cares about
-    provenance opts in rather than having the check silently skipped.
+    provenance opts in rather than having the check silently skipped. The
+    optional ``program_sha256`` key is outside that six-field gate and is
+    presence-checked instead: absent replays as an older ledger, present must
+    be a 64-hex digest (PRD 33, #71).
 
     Two limits are deliberate. The margin comparison is **one-sided**: a keep is
     refused only when its recorded margin is *too small*, so an event claiming a

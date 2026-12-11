@@ -11,9 +11,22 @@ in this order — the order is the contract:
    no log line — a daylight tick has nothing to supervise;
 3. an unreadable session API logs ``api-error`` and fires nothing;
 4. a session still working (streaming, or touched inside the idle floor) skips;
-5. a live round marker skips — the run writes it, so a detached run that outlives
-   its session is visible here; the process scan is the second, independent signal;
-6. otherwise one session is started with the rendered prompt, and its id recorded.
+5. a run still in play skips: the engine's ``round.marker`` first (a manual
+   ``autoresearch run`` never claims the lane, so the lease cannot see it), then
+   the ``pgrep`` scan, then the lane;
+6. the lane lease blocks — one holder per lane, and a holder is a process group,
+   so a launcher killed beside its child does not free the lane; a lane whose
+   holder is gone or past its hard cap is swept and claimed, and a lease that
+   cannot be read is a skip, never a free lane;
+7. a configured ``pre_fire_cmd`` runs — an argv list, bounded by
+   ``pre_fire_timeout`` — and a non-zero exit, a timeout or an OSError is a skip:
+   a check that could not answer is not a yes;
+8. otherwise one session is started with the rendered prompt, and its id recorded.
+
+The tick is its own process group before it claims the lane (``own_group``, called
+by this script's entry): the lane's liveness is a group probe, so a tick that
+recorded the caller's group would look alive for the whole cap after a crash, and
+a later sweep would signal the caller's group.
 
 The prompt is rendered from tracked repo state, never from constants: the active leg
 of the objective record, the engine's own ``status`` and ``doctor`` output, the
@@ -21,6 +34,10 @@ command catalog it advertises, the last close record's verdict, and the
 adopter-supplied charter. Every probe degrades to a labelled string and never
 raises; a prompt that lies about the repo or names a command that does not exist
 sends a session to the wrong place.
+
+The template is the one beside the script that is running (``<prefix>-prompt.tmpl.txt``
+for an installed copy), so an edited installed template is the template rendered —
+the same rule the config and the charter follow.
 
 Machine values are configuration, not code: ``load_config`` reads
 ``<this file's stem>.config.json`` beside this file (the installed name), falling
@@ -30,10 +47,13 @@ The WebUI URL is configuration, or the environment variable the *binding* names
 (``URL_ENV``) — this file spells no scheduler's env name, and the URL is never
 written into code.
 
-The guard helpers and the scheduler binding are read from the repo's
-``autoresearch/supervisor/`` at fire time, so a guard fix reaches a profile without
-a reinstall. A repo without them is a skip, not a fire: an unguarded launcher must
-not start a session.
+The guard helpers, the lane lease and the scheduler binding are read from the
+repo's ``autoresearch/supervisor/`` at fire time, so a guard fix reaches a profile
+without a reinstall. A repo without them is a skip, not a fire: an unguarded
+launcher must not start a session.
+
+``--dry-run`` reports the lane the lease names and acquires nothing: it loads no
+guard and writes no byte, so the store is only ever read there.
 """
 
 from __future__ import annotations
@@ -51,22 +71,40 @@ from string import Template
 HERE = Path(__file__).resolve().parent
 STATE_NAME = "autoresearch-overnight-state.json"
 LOG_NAME = "autoresearch-overnight.log"
+LEASE_NAME = "lease.py"
 
 #: Every machine value this launcher reads; a config file overrides them one by one.
-#: ``webui_url`` is deliberately absent: it comes from the config, or from the env var
-#: the binding names. ``max_wall_seconds`` is derived from ``max_wall_minutes`` at render
-#: time, so the prompt and the config cannot drift by a factor of sixty.
+#: A key outside this mapping is refused at load time, so a typo cannot quietly become
+#: a default. ``webui_url`` is empty by default: the config sets it, or the env var the
+#: binding names does. ``max_wall_seconds`` is derived from ``max_wall_minutes`` at
+#: render time, so the prompt and the config cannot drift by a factor of sixty.
 DEFAULTS = {
     "profile": "default",
     "repo": ".",
     "engine": "autoresearch/engine/bin/autoresearch",
     "binding": "hermes",
+    #: The scheduler URL: configuration, or the env var the binding names.
+    "webui_url": "",
+    #: The measured tree, when it is not the repo the session opens in. ``""`` keeps
+    #: every ``--repo`` in the prompt relative to ``repo``, so the default prompt is
+    #: unchanged for an adopter who names no target.
+    "target_repo": "",
+    #: The profile the target declares, as a name (never a path); the engine's
+    #: ``profile`` verb resolves it under ``autoresearch/targets/``.
     "target_profile": "example",
+    #: An optional check the tick runs after the ladder passes and before the fire:
+    #: an argv list (never a shell string), bounded by ``pre_fire_timeout``. A
+    #: non-zero exit, a timeout or an OSError skips the tick. Empty means no check.
+    "pre_fire_cmd": [],
+    "pre_fire_timeout": 60,
     "idle_minutes": 10,
     "overnight_start_hour": 0,
     "overnight_end_hour": 7,
     "timezone": "UTC",
     "state_dir": ".autoresearch",
+    #: The lane lease's store file: relative to ``repo``; empty keeps the default
+    #: (``autoresearch/runs/lease.json``, which ``.gitignore`` already covers).
+    "lease_file": "",
     "max_iterations": 5,
     "max_wall_minutes": 45,
 }
@@ -79,6 +117,10 @@ PROBE_TIMEOUT = 60
 
 class HelpersUnavailable(RuntimeError):
     """The repo does not carry the guard helpers this launcher needs."""
+
+
+class ConfigError(ValueError):
+    """A config file this launcher cannot honour: one bad key, named in the message."""
 
 
 def _load(name, path):
@@ -100,6 +142,55 @@ def helpers(repo, binding="hermes"):
         if not path.is_file():
             raise HelpersUnavailable(f"{path} is missing — no guard, no fire")
     return _load("overnight_guards", guards_path), _load(f"overnight_binding_{binding}", binding_path)
+
+
+def _lease_at(path):
+    """The lease module at ``path``, or ``HelpersUnavailable`` naming the file."""
+    if not Path(path).is_file():
+        raise HelpersUnavailable(f"{path} is missing — no lease, no fire")
+    return _load("overnight_lease", path)
+
+
+def lease_module(guard_mod):
+    """The lease beside the guards this tick loaded — one directory, one version."""
+    return _lease_at(Path(guard_mod.__file__).with_name(LEASE_NAME))
+
+
+def lease_holder(cfg, script=None):
+    """Who holds the lane: this recipe, in this profile. A name, never a path."""
+    return f"{prefix(script)}-launch:{cfg['profile']}"
+
+
+def own_group():
+    """Make this tick lead its own process group and return the pgid to record.
+
+    The lane's liveness is a *group* probe, so the recorded pgid must die with
+    the tick. Inherited from a wrapper or a scheduler shell, it outlives the
+    tick: a crashed tick looks alive for the whole cap, and a later sweep would
+    signal the caller's whole group. ``setsid`` gives the tick a group of its
+    own, so the recorded pgid is its pid. Already a leader (a scheduler may
+    start us that way) is the same answer, not an error.
+    """
+    if os.getpgid(0) != os.getpid():
+        try:
+            os.setsid()
+        except OSError:
+            pass
+    return os.getpgid(0)
+
+
+def lease_report(cfg, repo):
+    """The lane's state, read only, for ``--dry-run``; a labelled line either way."""
+    try:
+        lease_mod = _lease_at(Path(repo) / "autoresearch" / "supervisor" / LEASE_NAME)
+    except HelpersUnavailable as exc:
+        return f"lease: (unavailable — {exc})"
+    path = lease_path(cfg, repo) or lease_mod.default_path(repo)
+    try:
+        row = lease_mod.inspect(lease_mod.LeaseStore(path), lease_mod.DEFAULT_LANE)
+    except (lease_mod.LeaseError, OSError) as exc:
+        return f"lease {path}: unreadable ({type(exc).__name__}) — read it by hand"
+    return f"lease {path}: {row['state']} — {row['reason']}"
 
 
 def merge_config(file_data=None, defaults=None):
@@ -139,7 +230,7 @@ def beside(name, script=None, prefix_name=None):
 
 
 def template_path(script=None):
-    """The prompt template beside this file: repo layout first, installed name second."""
+    """The prompt template beside ``script``: the installed ``<prefix>-`` name first."""
     return beside("prompt.tmpl.txt", script, "prompt.tmpl.txt")
 
 
@@ -153,17 +244,68 @@ def config_path(script=None):
     return None
 
 
+def validate_config(cfg):
+    """Refuse a config this launcher cannot honour, naming the key. Pure.
+
+    A key this file does not read is a refused config, never a silent default: a
+    typo such as ``pre_fire_cmds`` would otherwise disable the check it was meant
+    to add, and ``--dry-run`` would still exit 0. ``pre_fire_cmd`` is an argv list:
+    a string would be read as one program name, so it is a load-time error rather
+    than a mysterious OSError at fire time. ``pre_fire_timeout`` bounds that child,
+    so it must be a positive number of seconds.
+    """
+    unknown = sorted(key for key in cfg if key not in DEFAULTS)
+    if unknown:
+        named = ", ".join(repr(key) for key in unknown)
+        raise ConfigError(
+            f"unknown config key(s): {named} — every key must be one of DEFAULTS")
+    cmd = cfg.get("pre_fire_cmd")
+    if cmd is not None and (not isinstance(cmd, list) or not all(
+            isinstance(part, str) and part.strip() for part in cmd)):
+        raise ConfigError(
+            f"'pre_fire_cmd' must be a list of non-empty strings — one argv element "
+            f"each, never a shell string (got {cmd!r})")
+    timeout = cfg.get("pre_fire_timeout", 60)
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
+        raise ConfigError(
+            f"'pre_fire_timeout' must be a positive number of seconds (got {timeout!r})")
+    return cfg
+
+
 def load_config(script=None):
-    """``merge_config`` over the config file beside ``script`` (defaults when there is none)."""
+    """``merge_config`` over the config file beside ``script``, then ``validate_config``.
+
+    A missing file means the defaults; an unreadable or malformed one is a
+    configuration error, never a bare traceback — the scheduler must see exit 2
+    with a line naming the file, the same contract a bad key gets.
+    """
     path = config_path(script)
-    data = json.loads(path.read_text()) if path else None
-    return merge_config(data)
+    data = None
+    if path is not None:
+        try:
+            data = json.loads(path.read_text())
+        except (OSError, ValueError) as exc:
+            raise ConfigError(
+                f"cannot read the config {path}: {type(exc).__name__}: {exc}") from exc
+        if not isinstance(data, dict):
+            raise ConfigError(
+                f"the config {path} is not a JSON object ({type(data).__name__})")
+    return validate_config(merge_config(data))
 
 
 def engine_path(cfg, repo):
     """The engine wrapper as an absolute path: a relative ``engine`` resolves against the repo."""
     engine = Path(cfg["engine"]).expanduser()
     return str(engine if engine.is_absolute() else Path(repo) / engine)
+
+
+def lease_path(cfg, repo):
+    """The configured lease store, resolved like ``state_dir``; None when unset."""
+    named = str(cfg.get("lease_file") or "").strip()
+    if not named:
+        return None
+    path = Path(named).expanduser()
+    return str(path if path.is_absolute() else Path(repo) / path)
 
 
 def state_path(cfg, repo):
@@ -185,6 +327,34 @@ def _run(argv, repo=None, timeout=PROBE_TIMEOUT):
 def _tail(text, lines=1):
     found = [line for line in (text or "").strip().splitlines() if line.strip()]
     return found[-1] if found else ""
+
+
+def pre_fire(cfg, repo):
+    """Why the configured ``pre_fire_cmd`` vetoed the fire, or ``None`` when it passed.
+
+    The command is an argv list run with ``cwd=repo`` — the harness checkout, not a
+    configured ``target_repo`` — never a shell string, and it is bounded by
+    ``pre_fire_timeout``: the ladder's rule that no child is unbounded. A non-zero
+    exit, a timeout and an OSError are all a skip: a check that could not answer is
+    not a yes, and an unanswered check must not be read as permission.
+    """
+    argv = cfg.get("pre_fire_cmd") or []
+    if not argv:
+        return None
+    timeout = cfg["pre_fire_timeout"]
+    try:
+        done = subprocess.run(argv, capture_output=True, text=True, timeout=timeout,
+                              cwd=str(repo), shell=False)
+    except subprocess.TimeoutExpired:
+        return f"pre_fire_cmd: timeout after {timeout}s"
+    except OSError as exc:
+        # Name the program that could not start; the traceback would be exit 1.
+        return f"pre_fire_cmd: error — {type(exc).__name__}: {argv[0]}"
+    if done.returncode == 0:
+        return None
+    tail = (_tail(done.stderr) or _tail(done.stdout))[:200]
+    reason = f"pre_fire_cmd: exit {done.returncode}"
+    return f"{reason} — {tail}" if tail else reason
 
 
 def objective_line(text):
@@ -296,8 +466,22 @@ def gather_context(cfg, repo, engine, script=None):
     """Every prompt value, from tracked repo state. Never raises: a dead probe is a string."""
     repo = Path(repo)
     state = state_path(cfg, repo)
+    # A target repo is where the prompt's engine commands point; "" leaves them on the
+    # repo the session opens in. The line disappears rather than print an empty value,
+    # so a config without a target renders the pre-#73 prompt byte for byte.
+    target = str(cfg.get("target_repo") or "")
+    # ``repo`` is the measured tree only when it is also the tree the session opens in;
+    # with a target it is the harness checkout, and calling it "the measured checkout"
+    # would point a session at the wrong tree.
+    repo_role = ("the harness checkout; this session was opened here" if target
+                 else "the measured checkout; this session was opened here")
     ctx = {
         "repo": str(repo),
+        "repo_role": repo_role,
+        "target_repo": target,
+        "repo_arg": target or ".",
+        "target_line": (f"Target repo (the tree to measure and improve): {target}\n"
+                        if target else ""),
         "engine": engine,
         "target_profile": cfg["target_profile"],
         "state_dir": str(state),
@@ -343,21 +527,34 @@ def build_parser():
     return parser
 
 
-def main(argv=None, script=None):
+def main(argv=None, script=None, group=None):
     args = build_parser().parse_args(argv)
-    cfg = load_config(script)
+    try:
+        cfg = load_config(script)
+    except ConfigError as exc:
+        # Exit 2 is the engine's configuration-error code: a bad key is a bad deployment,
+        # not a tick that failed, and it must be loud in a scheduler's stderr.
+        print(f"overnight: {exc}", file=sys.stderr)
+        return 2
     base = workdir(script)
     state_file = base / STATE_NAME
     log_file = base / LOG_NAME
     repo = Path(cfg["repo"]).expanduser().resolve()
     engine = engine_path(cfg, repo)
+    template = template_path(script)
 
     if args.dry_run:
-        print(render(gather_context(cfg, repo, engine, script)))
+        print(render(gather_context(cfg, repo, engine, script), template_file=template))
+        print(lease_report(cfg, repo))
+        planned = cfg.get("pre_fire_cmd") or []
+        if planned:
+            print(f"pre_fire_cmd (would run before the fire, timeout "
+                  f"{cfg['pre_fire_timeout']}s): {' '.join(planned)}")
         return 0
 
     try:
         guard_mod, binding = helpers(repo, cfg["binding"])
+        lease_mod = lease_module(guard_mod)
     except HelpersUnavailable as exc:
         # No guard helpers means no ladder: skip, and leave the reason where a scheduler
         # that drops stderr will still show it.
@@ -392,43 +589,78 @@ def main(argv=None, script=None):
         guard_mod.log_skip(log_file, f"{working} is live — no fire", len(sessions))
         return 0
 
-    blocking, reason = guard_mod.marker_state(
+    # The marker covers what no lease can see: a manual `autoresearch run` writes
+    # round.marker and takes no lane. Marker first, then the process scan, then
+    # the lane — the lease is the last claim, not the only guard.
+    blocking, marker_reason = guard_mod.marker_state(
         guard_mod.marker_path(cfg["state_dir"], repo))
     if blocking:
-        guard_mod.log_skip(log_file, f"a run is in play — no fire: {reason}", len(sessions))
+        guard_mod.log_skip(log_file, f"a run is in play (round marker) — no fire: "
+                                     f"{marker_reason}", len(sessions))
         return 0
 
     playing = guard_mod.live_process()
     if playing:
-        guard_mod.log_skip(log_file, f"a run is in play — no fire: {playing[:70]}", len(sessions))
+        guard_mod.log_skip(log_file, f"a run is in play — no fire: {playing[:70]}",
+                           len(sessions))
         return 0
 
-    prompt = render(gather_context(cfg, repo, engine, script))
-    previous = None
-    if state_file.is_file():
-        try:
-            previous = json.loads(state_file.read_text()).get("session_id")
-        except (OSError, ValueError):
-            previous = None
-    sid = binding.fire(url, cfg["profile"], repo, prompt)
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    lane, holder = lease_mod.DEFAULT_LANE, lease_holder(cfg, script)
+    store = lease_mod.LeaseStore(lease_path(cfg, repo)
+                                 or lease_mod.default_path(repo))
     try:
-        state_file.write_text(json.dumps({"session_id": sid, "fired_at": now,
-                                          "previous": previous}, indent=1) + "\n")
-    except OSError as exc:
-        # The session has already started; a read-only scripts dir must not turn that
-        # into a non-zero tick. The next tick simply has no "previous" to report, so the
-        # miss is logged best-effort — the same rule log_skip follows for its own write.
+        claimed, reason = lease_mod.take(
+            store, lane, holder, pid=os.getpid(),
+            pgid=os.getpgid(0) if group is None else group)
+    except (lease_mod.LeaseError, OSError) as exc:
+        # An unreadable lease is not a free lane: a claim that could not be read
+        # must not be spent as an empty lane (the defect #76 closed).
+        guard_mod.log_skip(log_file, f"the lease is unreadable — no fire: {exc}",
+                           len(sessions))
+        return 0
+    if not claimed:
+        guard_mod.log_skip(log_file, f"a run is in play — no fire: {reason}", len(sessions))
+        return 0
+
+    try:
+        veto = pre_fire(cfg, repo)
+        if veto:
+            guard_mod.log_skip(log_file, veto, len(sessions))
+            return 0
+
+        prompt = render(gather_context(cfg, repo, engine, script), template_file=template)
+        previous = None
+        if state_file.is_file():
+            try:
+                previous = json.loads(state_file.read_text()).get("session_id")
+            except (OSError, ValueError):
+                previous = None
+        sid = binding.fire(url, cfg["profile"], repo, prompt)
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
         try:
-            with log_file.open("a") as handle:
-                handle.write(f"{now}: fired {sid} but the state file is unwritable "
-                             f"({type(exc).__name__}) — previous session unknown\n")
-        except OSError:
+            state_file.write_text(json.dumps({"session_id": sid, "fired_at": now,
+                                              "previous": previous}, indent=1) + "\n")
+        except OSError as exc:
+            # The session has already started; a read-only scripts dir must not turn
+            # that into a non-zero tick. The next tick simply has no "previous" to
+            # report, so the miss is logged best-effort — the same rule log_skip
+            # follows for its own write.
+            try:
+                with log_file.open("a") as handle:
+                    handle.write(f"{now}: fired {sid} but the state file is unwritable "
+                                 f"({type(exc).__name__}) — previous session unknown\n")
+            except OSError:
+                pass
+        print(f"{now}: fired autoresearch session {sid} (profile {cfg['profile']}, "
+              f"previous {previous or 'none'})")
+        return 0
+    finally:
+        # The lane is the tick's: released on every exit, so a crash cannot wedge it.
+        try:
+            lease_mod.give_back(store, lane, holder, pid=os.getpid())
+        except (lease_mod.LeaseError, OSError):
             pass
-    print(f"{now}: fired autoresearch session {sid} (profile {cfg['profile']}, "
-          f"previous {previous or 'none'})")
-    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(group=own_group()))

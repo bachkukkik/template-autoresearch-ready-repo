@@ -1,10 +1,12 @@
 ---
 title: CodeGraph vs graphify
 created: 2026-09-18
-updated: 2026-09-18
+updated: 2026-12-11
 type: comparison
 tags: [decision, integration]
-sources: [raw/articles/codegraph-mcp-code-intelligence.md]
+sources:
+  - raw/articles/codegraph-mcp-code-intelligence.md
+  - raw/articles/2026-12-11-agents-md-compression.md
 confidence: high
 ---
 
@@ -37,9 +39,12 @@ job coding agents do. graphify = optional knowledge graph for non-code
 artifacts (docs/SQL/PDFs) and the committable-graph-file niche. The cited
 research records coexistence, not replacement: they do not compete for the same
 job.
-Recorded in the `## codegraph` section of `AGENTS.md`, with graphify demoted to
-the optional `### graphify` subsection (still conditional on
-`graphify-out/graph.json`).
+Recorded in the `## codegraph` section of `AGENTS.md` as one routing sentence:
+graphify is still named **optional** there, but no longer as a `### graphify`
+subsection — that heading was compressed away on 2026-12-11 (#75), and the
+clause that graphify is conditional on `graphify-out/graph.json` now lives in
+`docs/prd/07-codegraph-adoption.md` and `ADOPTING.md`, not in the doctrine file
+(`raw/articles/2026-12-11-agents-md-compression.md`).
 
 **Caveats.** codegraph is young (repo created 2026-01-18; 46 releases) with a
 single primary maintainer, and its benchmarks are vendor-run (Claude-Code arm).

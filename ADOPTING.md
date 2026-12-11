@@ -47,6 +47,11 @@ scripted tribunal replay is on the proof run's path; it needs no service.
 | Unattended supervisor | a scheduled run with no operator at the keyboard | PRD 21, `autoresearch/supervisor/` |
 | REST/MCP service | the loop behind an API | PRDs 05/24, opt-in via the `service` extra and repo variable `SERVICE_ENABLED` |
 
+One CI switch is the mirror image of that opt-in: `PROSE_GATES_ENABLED=false`
+(Settings → Variables) turns off the two prose audits, `audit-chars.py` and
+`audit-size.py`, for an adopter mid-reflow. The pyramid gate and every
+synthetic audit test still run; leave the variable unset to gate on prose.
+
 Your first green run is the proof itself — git and Python only, no network, no
 model, no Docker, and seconds rather than minutes:
 
@@ -294,5 +299,5 @@ same way the `doctrine` job does.
 | `scripts/verify-clone.sh` fails check 1 with a *dangling* link | the link's target is absent or gitignored; `.agents/` is tracked, so a checkout that drops it leaves a dangling `.claude/skills` |
 | `docker compose up -d` → *port is already in use* | another stack owns the published port; change the published port in `docker-compose.yml` or stop that stack |
 | `act push` replaced your running containers | never run `act push` unqualified (or `-j e2e`) on a host that serves this compose project — the project name derives from the directory name. `AGENTS.md` §6 has the hazard and the safe chain |
-| `graphify-out/` noise in `git status` | the ignore should cover it **by rule**; if you deliberately track the graph, un-ignore `graphify-out/graph.json` *and* register the merge driver — `AGENTS.md` *graphify* |
+| `graphify-out/` noise in `git status` | the ignore should cover it **by rule**; if you deliberately track the graph, un-ignore `graphify-out/graph.json` *and* register the merge driver — `docs/prd/07-codegraph-adoption.md`, `kb/comparisons/codegraph-vs-graphify.md` |
 | An agent wrote a `NOTES.md` / `TODO.md` | not a funnel stage — that content is an issue, or it belongs in `scratchpads/` (AGENTS.md funnel rule 1). File it with `gh issue create` |

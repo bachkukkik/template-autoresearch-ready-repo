@@ -21,7 +21,7 @@ INSTALL = ROOT / "autoresearch" / "supervisor" / "install.py"
 CONTROL = ROOT / "autoresearch" / "supervisor" / "control.py"
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "unit"))
-from test_supervisor_recipe import FAKE_BODY  # noqa: E402  — one fake scheduler, one definition
+from _supervisor_support import FAKE_BODY  # one fake scheduler, one definition
 
 
 def build(tmp_path):

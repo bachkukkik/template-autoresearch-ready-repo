@@ -2,7 +2,7 @@
 """File-size audit — the per-file cap in docs/prd/27-file-size-audit.md.
 
 Stdlib-only. Measures every git-tracked file with os.path.getsize and fails
-when one exceeds --max-kb (20 KB default, 20480 bytes). The cap is inclusive:
+when one exceeds --max-kb (40 KB default, 40960 bytes). The cap is inclusive:
 a file of exactly the cap passes, one byte more fails. The scope is tracked
 only, so an untracked scratchpad never fails the gate, and a symlink or
 gitlink is skipped — a link's own size says nothing about what it points at.
@@ -15,9 +15,15 @@ other entry must match the whole path — and are never measured, so they can
 never affect the exit code. They are not dropped silently either: each one is
 counted as `exempt` in the summary line and in the --json totals.
 
+40 KB is the smallest cap at which the remaining splits are natural seams:
+the two files that bind it are docs/11-worked-example-pipelines.md and the
+engine's ledger.py, both in the high 30s to 40 KB when the policy was set. A
+20 KB cap would split load-bearing engine modules for a gate the one
+real-world adopter of this template deleted rather than meet.
+
 Positional FILE arguments measure exactly those paths instead of the tracked
 scope: absolute paths pass through, relative ones resolve against the base
-directory. That is how the unit tier drives a synthetic 20481-byte file
+directory. That is how the unit tier drives a synthetic over-cap file
 without writing anything inside the repo. A file that will not stat is
 reported as unreadable on stderr and counted as 0 bytes, never raised.
 
@@ -32,13 +38,17 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_MAX_KB = 20.0
+DEFAULT_MAX_KB = 40.0
 MAX_TABLE_ROWS = 20
 SKIP_DIRS = {".git", "__pycache__"}
 # Policy-exempt, never size-exempt. Tuple syntax: a trailing '/' is a
 # directory prefix, anything else must match the whole path. No globs, no
 # config file, no CLI flag.
-EXEMPT_PATHS = ("kb/raw/", "kb/log.md", "autoresearch/uv.lock")
+EXEMPT_PATHS = (
+    "kb/raw/",
+    "kb/log.md",
+    "autoresearch/uv.lock",
+)
 
 
 def limit_bytes(max_kb):
@@ -124,8 +134,8 @@ def build_parser():
     )
     parser.add_argument(
         "--max-kb", type=float, default=DEFAULT_MAX_KB,
-        help="per-file cap in KB, where 20 KB means 20480 bytes "
-             "(default: 20)",
+        help="per-file cap in KB, where 40 KB means 40960 bytes "
+             "(default: 40)",
     )
     parser.add_argument(
         "--json", action="store_true",

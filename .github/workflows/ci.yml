@@ -43,18 +43,30 @@ jobs:
         # CI that must prove the service this repo ships. Assert the install
         # first, so those skips cannot mask a broken requirements file.
         run: python3 -c 'import fastapi, fastmcp, uvicorn, apscheduler, pydantic, httpx'
-      - run: python3 -m pytest tests/unit -v
+      - name: Unit tests
+        run: python3 -m pytest tests/unit -v
+        env:
+          # Opt-out (PRD 33 SC-swp-9): only the two corpus-wide audit
+          # assertions skip when the repository variable is 'false'; every
+          # synthetic audit test still runs.
+          PROSE_GATES_ENABLED: ${{ vars.PROSE_GATES_ENABLED }}
 
-      # Upstream sizes at 20 KB, a cap built for its 91 tracked files; this
-      # repo has 423, so 60 KB. Exempt in-script: kb/raw/** (funnel rule 3),
-      # kb/log.md (append-only) and autoresearch/uv.lock (generated);
-      # docs/prd/27-file-size-audit.md. Other gates strict, no --advisory.
-      - name: Machine gates
+      - name: Pyramid gate
+        run: python3 scripts/audit_pyramid.py
+
+      # The size policy is the script default, 40 KB: CI runs it with no
+      # flag. Exempt in-script: kb/raw/** (funnel rule 3), kb/log.md
+      # (append-only) and autoresearch/uv.lock (generated); the frozen contract
+      # examples are measured. docs/prd/27-file-size-audit.md. Gates strict.
+      # Opt-out (PRD 33 SC-swp-9): PROSE_GATES_ENABLED=false skips both prose
+      # audits for an adopter mid-reflow; the corpus tests skip with them and
+      # the pyramid gate above still runs.
+      - name: Prose gates
+        if: vars.PROSE_GATES_ENABLED != 'false'
         run: |
           set -euo pipefail
-          python3 scripts/audit_pyramid.py
           python3 scripts/audit-chars.py
-          python3 scripts/audit-size.py --max-kb 60
+          python3 scripts/audit-size.py
 
   # ═══════════════════════════════════════════════════════════════
   # Tier 2: integration — cross-process / persistence, no container

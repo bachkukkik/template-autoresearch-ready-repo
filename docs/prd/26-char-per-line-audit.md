@@ -119,12 +119,15 @@ is an offender and does fail it. _Verify:_ `tests/unit/test_audit_chars.py`
 
 ## CI/CD Gate
 
-The `unit` job's `Machine gates` step runs, in order,
-`python3 scripts/audit_pyramid.py`, `python3 scripts/audit-chars.py` and
-`python3 scripts/audit-size.py --max-kb 60`, so the char gate fails the job
-directly: a wrap-able line over 80 characters blocks a merge without waiting on
-pytest. The tests pin the behaviour; the step is the enforcement. `--advisory`
-is for local adoption runs only and never appears in CI.
+The `unit` job enforces the char gate in its `Prose gates` step, which runs
+`python3 scripts/audit-chars.py` and `python3 scripts/audit-size.py` after the
+always-on `Pyramid gate` step, so the char gate fails the job directly: a
+wrap-able line over 80 characters blocks a merge without waiting on pytest. The
+tests pin the behaviour; the step is the enforcement. `--advisory` is for local
+adoption runs only and never appears in CI. `PROSE_GATES_ENABLED=false` is the
+documented opt-out (PRD 33 SC-swp-9): the step and `AC-CHARS-001` skip
+together, the pyramid gate above still runs, and every synthetic audit
+assertion still executes.
 
 ## Source attribution
 

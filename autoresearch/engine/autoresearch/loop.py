@@ -15,20 +15,20 @@ rejects it. A keep banked that way carries ``salvaged`` and the agent's exit
 code, so a win the agent never got to report is banked instead of thrown away;
 a dead agent's *rejection* carries its exit code and the metric it measured,
 but no ``salvaged`` — nothing was recovered and banked.
+
+The git-salvage, budget, hypothesis and resume helpers live in the sibling
+``loop_git``, ``loop_budget``, ``loop_hypothesis`` and ``loop_resume`` modules;
+every name they hold is re-exported here, so ``loop``'s surface is unchanged.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-import math
 import os
-import shutil
-import sys
 import time
-from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, Optional
 
 from . import __version__
 from . import claim as claim_mod
@@ -40,399 +40,54 @@ from . import measure as measure_mod
 from . import prompt as prompt_mod
 from . import usage as usage_mod
 
-#: Longest log tail kept. The tail is *stored* — in the ledger and in
-#: ``last_agent.log`` — so an agent that prints a megabyte must not grow the
-#: ledger by a megabyte per iteration.
-LOG_TAIL_LIMIT = 4000
-
-#: Fewest iterations a wall must fund. Below this the wall is a broken
-#: invocation, not a bound: the loop would measure a baseline it can never
-#: iterate on and exit 0, which reads as success and is not.
-MIN_FUNDED_ITERATIONS = 1
-
-#: Outcomes whose log tail explains a failure, and so is worth showing the next
-#: attempt: the agent's own output, the guard's, or the verify's.
-PROMPT_FAILURE_OUTCOMES = ("agent_error", "guard_failed", "crash")
-
-#: Outcomes that describe a *violation* rather than a judgement of a score. A
-#: dead agent that leaves one keeps its specific name: "the tree went outside
-#: the scope" is a fact the record must not bury under ``agent_error``.
-VIOLATION_OUTCOMES = ("scope_violation", "protected_violation")
-
-#: The outcomes that settle a trial: a verdict was reached about a candidate.
-#: Only these carry a claim, and only these can refute one (PRD 29 SC-hyp-5).
-#: Defined by the ledger, which is what holds them to the numbers beside them.
-SETTLED_OUTCOMES = ledger_mod.SETTLED_OUTCOMES
-
-#: The stages an iteration passes through, as an ``attempt`` event names the one
-#: it died in: ``agent`` is where every iteration starts (scope, protected
-#: hashes, commit), and ``interrupted`` is the signal that killed one.
-PHASES = ("agent", "measure", "guard", "interrupted")
-
-#: The exceptions the CLI reports as a *refusal* — a declared exit code and one
-#: error line, never a traceback. A refused invocation never touches the history,
-#: so it leaves no ``attempt`` row: it is the engine declining, not a death.
-REFUSALS = (config_mod.ConfigError, ledger_mod.LedgerError, gitops.GitError)
-
-#: The run's refutation memory — one row per refuted claim text, the most recent
-#: :data:`REFUTED_LIMIT` distinct texts kept. Written beside the ledger.
-REFUTED_FILE = "refuted.json"
-REFUTED_LIMIT = 10
-REFUTED_REASON = "sign"
-
-
-@dataclass
-class Options:
-    max_iterations: int = 10
-    plateau: int = 5
-    max_wall: float = 0.0
-    agent_timeout: float = 900.0
-    max_crashes: int = 3
-    record: Optional[str] = None
-    dry_run: bool = False
-    json_output: bool = False
-    #: PRD 29 opt-ins: ask for and record a claim, and which quantile gates the
-    #: margin. Both default to the behaviour every existing run was decided by.
-    hypotheses: bool = False
-    margin_quantile: str = decide_mod.QUANTILE_Z
-
-
-@dataclass
-class State:
-    """The loop's derived view of the ledger."""
-
-    baseline: Optional[dict] = None
-    incumbent: Optional[dict] = None
-    trials: List[dict] = field(default_factory=list)
-
-    @classmethod
-    def from_events(cls, events: Sequence[dict]) -> "State":
-        state = cls()
-        for event in events:
-            kind = event.get("type")
-            if kind == "baseline":
-                state.baseline = event
-                state.incumbent = _incumbent_from(event)
-            elif kind == "trial":
-                state.trials.append(event)
-                if event.get("outcome") == "keep":
-                    state.incumbent = _incumbent_from(event)
-        return state
-
-    @property
-    def next_iteration(self) -> int:
-        return max((int(t.get("iteration", 0)) for t in self.trials), default=0) + 1
-
-
-@dataclass
-class Progress:
-    """One iteration in flight: its own clock, its stage, its harness cost.
-
-    ``started`` is read from the loop's monotonic clock on the iteration's first
-    line, so ``wall_seconds`` is this trial's own elapsed time — not a second
-    timer invented beside the one the loop already reads.
-
-    ``phase`` is the stage running *now*. It is what an ``attempt`` event
-    reports when the iteration dies there, because "which stage" is the only
-    thing that makes an unsettled run diagnosable after the fact. ``tokens`` is
-    whatever the harness transcript reported, read once per iteration and never
-    guessed: ``None`` here is recorded as a JSON null.
-    """
-
-    started: float = field(default_factory=time.monotonic)
-    phase: str = "agent"
-    tokens: Optional[int] = None
-    exit_code: Optional[int] = None
-
-    def cost(self) -> Dict[str, object]:
-        """This trial's cost: tokens when reported, always a measured wall."""
-        return {
-            "tokens": self.tokens,
-            "wall_seconds": round(time.monotonic() - self.started, 3),
-        }
-
-
-def _incumbent_from(event: dict) -> dict:
-    """The incumbent as the ledger recorded it: metric, commit, and the raw
-    measured values.
-
-    The values are not decoration: the margin compares the candidate against the
-    incumbent's *dispersion* as well as its median, so a replay (or a resumed
-    run) must be able to rebuild the incumbent's measurement without re-running
-    the verify command.
-    """
-    return {
-        "metric": event.get("metric"),
-        "commit": event.get("commit"),
-        "values": list(event.get("values") or []),
-    }
-
-
-class Emitter:
-    """Human lines, or one JSON object per event."""
-
-    def __init__(self, json_output: bool = False, stream=None):
-        self.json_output = json_output
-        self.stream = stream or sys.stdout
-
-    def note(self, text: str) -> None:
-        if not self.json_output:
-            print(text, file=self.stream, flush=True)
-
-    def __call__(self, event: dict) -> None:
-        if self.json_output:
-            print(json.dumps(event, sort_keys=True), file=self.stream, flush=True)
-            return
-        print(self.human(event), file=self.stream, flush=True)
-
-    @staticmethod
-    def human(event: dict) -> str:
-        kind = event.get("type")
-        if kind == "baseline":
-            return (
-                f"baseline: {event.get('metric')} "
-                f"(commit {str(event.get('commit'))[:7]})"
-            )
-        if kind == "trial":
-            metric = event.get("metric")
-            shown = "n/a" if metric is None else f"{metric:g}"
-            commit = event.get("commit")
-            return (
-                f"iter {event.get('iteration')}: {event.get('outcome')} "
-                f"metric={shown} commit={(commit or '-')[:7]} — {event.get('description')}"
-            )
-        if kind == "stop":
-            return (
-                f"stop: {event.get('reason')} after {event.get('iteration')} iteration(s) "
-                f"(incumbent {event.get('metric')} at {str(event.get('commit'))[:7]})"
-            )
-        if kind == "resume":
-            return (
-                f"resume: continuing after stop {event.get('after')!r} from iteration "
-                f"{event.get('iteration')} (incumbent {event.get('metric')} at "
-                f"{str(event.get('commit'))[:7]})"
-            )
-        if kind == "attempt":
-            cost = event.get("cost")
-            priced = cost if isinstance(cost, dict) else {}
-            seconds = priced.get("wall_seconds", 0)
-            return (
-                f"attempt: unsettled in the {event.get('phase')} phase after "
-                f"{seconds}s (exit {event.get('exit_code')}) — "
-                "no verdict was reached"
-            )
-        return f"{kind}: {json.dumps(event, sort_keys=True)}"
-
-
-# ─── helpers ─────────────────────────────────────────────────────────────────
-
-
-def _binary_available(binary: str) -> bool:
-    """True when ``binary`` is on ``PATH`` or is an executable path itself."""
-    if shutil.which(binary):
-        return True
-    path = Path(binary)
-    try:
-        return path.is_file() and os.access(path, os.X_OK)
-    except OSError:
-        return False
-
-
-def _require_adapter_binary(adapter) -> None:
-    """Fail as a config error when the harness binary cannot be executed.
-
-    The dry run preflights this, but so must a real run: a missing binary is a
-    precondition error (exit 2), not an agent failure, and it must be caught
-    *before* the baseline is measured so a run that cannot start leaves no
-    baseline behind.
-    """
-    binary = adapter.resolve_binary()
-    if binary is None or _binary_available(binary):
-        return
-    raise config_mod.ConfigError(f"adapter binary {binary!r} is not on PATH")
-
-
-def _cap(text: str, limit: int = LOG_TAIL_LIMIT) -> str:
-    """Keep the last ``limit`` characters of a log tail."""
-    text = text or ""
-    return text if len(text) <= limit else text[-limit:]
-
-
-def _joined_tail(agent_tail: str, phase_tail: str) -> str:
-    """The agent's tail followed by a later phase's, capped.
-
-    Only used when the agent died: its tail is the sole record of *why* the tree
-    was left unverified (the adapter writes ``agent timeout after Ns`` into it),
-    so a guard failure or a verify traceback is appended to it rather than
-    allowed to replace it.
-    """
-    parts = [part for part in (agent_tail, phase_tail) if part]
-    return _cap("\n".join(parts))
-
-
-def _unlink(cfg, paths: Sequence[str]) -> None:
-    """Delete exactly these repo-relative paths, wherever the agent left them.
-
-    The path is used *unresolved*: a symlink aimed outside the repo resolves to
-    its target, which is outside the root, so resolving first skipped the link
-    and left the tree dirty forever. Only the link's own directory is resolved —
-    that is the check that the path really is inside the repository.
-    """
-    root = Path(cfg.repo).resolve()
-    for rel in paths:
-        if gitops.is_state_path(rel):
-            continue  # the engine's own bookkeeping is never a candidate
-        link = root / rel
-        try:
-            link.parent.resolve().relative_to(root)
-        except (OSError, ValueError):
-            continue
-        try:
-            if os.path.islink(link) or not link.is_dir():
-                os.unlink(link)
-            elif link.is_dir():
-                shutil.rmtree(link)
-        except OSError:
-            continue
-
-
-def _reset(cfg, commit: str, extra_untracked: Sequence[str] = ()) -> None:
-    """Return the worktree to ``commit``.
-
-    ``git reset --hard`` restores tracked files; ``git clean -fd`` is scoped to
-    the declared scopes so the operator's unrelated untracked work is never
-    removed. ``extra_untracked`` covers the cases that scoping cannot: a file the
-    agent *created* outside the scope in this very iteration, or an ignored file
-    it created *inside* the scope (ignored files are not ``git clean``ed without
-    ``-x``, which would take the operator's ignored work too).
-    """
-    gitops.reset_hard(cfg.repo, commit)
-    gitops.clean_scopes(cfg.repo, cfg.scope)
-    _unlink(cfg, extra_untracked)
-
-
-def _revert(cfg, commit: str, extra_untracked: Sequence[str] = ()) -> None:
-    """The loop's **only** way back to the incumbent.
-
-    Every non-keep outcome — agent error, scope or protected violation, guard
-    failure, crash, discard, interrupt — ends here. Scoping ``git clean`` alone
-    is not enough: a file the agent created outside the scope (or an ignored one
-    inside it) would survive and the next invocation would refuse to start on a
-    dirty tree. The tree was clean when the iteration began (``require_clean``),
-    so every untracked path git reports now was created by this iteration and can
-    be removed by name — anywhere outside ``.autoresearch/``.
-    """
-    paths = list(extra_untracked) + _untracked_new(cfg, gitops.status_paths(cfg.repo))
-    _reset(cfg, commit, paths)
-
-
-def _sweep_artifacts(cfg, before: Sequence[str]) -> None:
-    """Remove untracked files verify/guard created since ``before``.
-
-    Only untracked paths are touched — by this point the agent's work is
-    committed, and a tracked file a verify modified is a candidate change, not an
-    artifact. Without this, a verify that writes ``results.json`` would be
-    attributed to the agent on the next iteration and every candidate would be
-    rejected as a scope violation.
-    """
-    seen = set(before)
-    new = [p for p in gitops.status_paths(cfg.repo) if p not in seen]
-    if new:
-        _unlink(cfg, _untracked_new(cfg, new))
-
-
-def _untracked_new(cfg, paths: Sequence[str]) -> List[str]:
-    """The subset of ``paths`` that git does not track (i.e. the agent created)."""
-    out: List[str] = []
-    for rel in paths:
-        proc = gitops.git(
-            cfg.repo, "ls-files", "--error-unmatch", "--", rel, check=False, timeout=30
-        )
-        if proc.returncode != 0:
-            out.append(rel)
-    return out
-
-
-def _streak(trials: Sequence[dict], predicate) -> int:
-    count = 0
-    for trial in reversed(list(trials)):
-        if predicate(trial):
-            count += 1
-        else:
-            break
-    return count
-
-
-def _repeats_phrase(repeats: int) -> str:
-    """``3 repeats`` / ``1 repeat`` — a count and its noun agree.
-
-    ``--repeats 1`` is legal (a single arm), and the preflight and the wall note
-    both quote the reservation to a human: "1 repeats × verify" reads as a bug
-    in the arithmetic rather than a choice the operator made.
-    """
-    count = int(repeats)
-    return f"{count} repeat" if count == 1 else f"{count} repeats"
-
-
-def _iteration_reservation(cfg, opts: Options) -> float:
-    """Seconds one iteration can still owe once the wall check has passed.
-
-    The agent's own timeout, then the guard, then the verify — which runs
-    ``repeats`` times, so the worst case is ``agent_timeout + guard_timeout +
-    repeats × verify_timeout`` (3300 s at the shipped defaults: 900 + 600 +
-    3 × 600). A fixed tail under-reserved any repeat-multiplied verify, so the
-    number is derived from the run's own config rather than guessed.
-    """
-    return (
-        float(opts.agent_timeout)
-        + float(cfg.guard_timeout)
-        + int(cfg.repeats) * float(cfg.verify_timeout)
-    )
-
-
-def _require_wall_funds_an_iteration(cfg, opts: Options) -> None:
-    """Refuse a wall that cannot pay for :data:`MIN_FUNDED_ITERATIONS` iteration.
-
-    ``_wall_exhausted`` taken to ``elapsed = 0``: a wall at or below the
-    reservation would measure a baseline, find iteration 1 unaffordable and
-    exit 0 — a documented invocation that silently does nothing. That is a
-    precondition error (exit 2) naming the smallest usable wall, raised before
-    the baseline so no baseline-only ledger is left behind.
-    """
-    reservation = _iteration_reservation(cfg, opts)
-    if not opts.max_wall or opts.max_wall > reservation * MIN_FUNDED_ITERATIONS:
-        return
-    minimum = math.ceil(reservation * MIN_FUNDED_ITERATIONS) + 1
-    raise config_mod.ConfigError(
-        f"--max-wall {opts.max_wall:g}s cannot fund even "
-        f"{MIN_FUNDED_ITERATIONS} iteration: one reserves {reservation:g}s "
-        f"(agent timeout {opts.agent_timeout:g}s + guard {cfg.guard_timeout:g}s "
-        f"+ {_repeats_phrase(cfg.repeats)} × verify {cfg.verify_timeout:g}s) — the "
-        f"smallest usable wall is {minimum}s; pass --max-wall 0 for unlimited"
-    )
-
-
-def _wall_exhausted(cfg, opts: Options, started: float) -> bool:
-    """True when the wall cannot fund another whole iteration.
-
-    Two clauses, one rule. The first is the wall itself; the second is the
-    budget the iteration would *need*, :func:`_iteration_reservation`, so the
-    loop stops with a measured, decided iteration behind it instead of being
-    killed by whoever set ``timeout`` on the engine. Unset (``0``) means
-    unlimited, and is left exactly as it was.
-
-    The check runs between iterations, never inside one: a wall stop therefore
-    always follows a settled trial and owes no ``attempt`` row. An iteration
-    that overruns the wall is still measured and judged — stopping it halfway
-    would throw away work the reservation only estimated.
-    """
-    if not opts.max_wall:
-        return False
-    elapsed = time.monotonic() - started
-    return (
-        elapsed >= opts.max_wall
-        or elapsed + _iteration_reservation(cfg, opts) >= opts.max_wall
-    )
+# Re-exported surface: every name the split moved out, plus the shared types.
+from .loop_budget import (
+    _iteration_reservation,
+    _repeats_phrase,
+    _require_wall_funds_an_iteration,
+    _streak,
+    _wall_exhausted,
+)
+from .loop_core import (
+    LOG_TAIL_LIMIT,
+    MIN_FUNDED_ITERATIONS,
+    PHASES,
+    PROMPT_FAILURE_OUTCOMES,
+    REFUSALS,
+    SETTLED_OUTCOMES,
+    VIOLATION_OUTCOMES,
+    Emitter,
+    Options,
+    Progress,
+    State,
+    _binary_available,
+    _cap,
+    _incumbent_from,
+    _joined_tail,
+    _phase_of,
+    _require_adapter_binary,
+)
+from .loop_git import (
+    _reset,
+    _revert,
+    _sweep_artifacts,
+    _unlink,
+    _untracked_new,
+)
+from .loop_hypothesis import (
+    REFUTED_FILE,
+    REFUTED_LIMIT,
+    REFUTED_REASON,
+    _hypothesis_record,
+    _read_refuted,
+    _record_refutation,
+    _record_settled_claim,
+    _refuted_path,
+    _sign_match,
+    _signed_delta,
+)
+
+from .loop_resume import _dry_run, _planned_stops, _resume
 
 
 def _measurement_of(incumbent: dict) -> measure_mod.Measurement:
@@ -487,6 +142,7 @@ def _provenance(cfg, adapter) -> Dict[str, str]:
         engine_version=__version__,
         referee_version=_referee_version(cfg),
         profile_path=config_mod.run_json_path(cfg.repo, cfg.state),
+        program_sha256=config_mod.program_digest(cfg),
     )
 
 
@@ -499,121 +155,6 @@ def _append_record(path: str, iteration: int, description: str, patch: str) -> N
         handle.write(json.dumps(record, sort_keys=True) + "\n")
         handle.flush()
         os.fsync(handle.fileno())
-
-
-def _signed_delta(metric, incumbent_metric, direction) -> Optional[float]:
-    """The candidate's movement: positive when it beats the incumbent."""
-    if metric is None or incumbent_metric is None:
-        return None
-    if direction == "lower":
-        return float(incumbent_metric) - float(metric)
-    if direction == "higher":
-        return float(metric) - float(incumbent_metric)
-    return None
-
-
-def _sign_match(predict, delta) -> Optional[bool]:
-    """Did the realised movement carry the predicted sign?
-
-    ``None`` when either side is unmeasured or zero: a prediction of zero, or a
-    movement of zero, has no sign to agree with, so nothing is scored.
-    """
-    if predict is None or delta is None:
-        return None
-    if float(predict) == 0 or float(delta) == 0:
-        return None
-    return (float(predict) > 0) == (float(delta) > 0)
-
-
-def _hypothesis_record(
-    claim: Optional[dict], metric, incumbent_metric, direction: str
-) -> Optional[dict]:
-    """The claim beside the result: what was predicted, and whether it held.
-
-    A trial that stated no claim records ``None`` — a missing claim is reported
-    as missing, never as a wrong one.
-    """
-    if claim is None:
-        return None
-    matched = _sign_match(
-        claim.get("predict"), _signed_delta(metric, incumbent_metric, direction)
-    )
-    return {
-        "text": claim.get("text") or "",
-        "predict": claim.get("predict"),
-        "falsified_if": claim.get("falsified_if"),
-        "sign_match": matched,
-        "calibration": "n/a" if matched is None else "sign",
-    }
-
-
-def _refuted_path(cfg) -> Path:
-    return Path(cfg.state_dir) / REFUTED_FILE
-
-
-def _read_refuted(path: Path) -> List[dict]:
-    """The refutation memory; absent or unreadable reads as an empty one."""
-    try:
-        rows = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    return [
-        row
-        for row in (rows if isinstance(rows, list) else ())
-        if isinstance(row, dict) and isinstance(row.get("text"), str)
-    ]
-
-
-def _record_refutation(cfg, text: str) -> None:
-    """Remember a refuted claim: one row per text, counted, last ten distinct.
-
-    The write is a temporary file renamed over the old one, so a reader never
-    sees half a memory. A memory that cannot be written does not kill the run:
-    the ledger is the record of truth, and this file is a hint.
-    """
-    path = _refuted_path(cfg)
-    rows = _read_refuted(path)
-    for row in rows:
-        if row["text"] == text:
-            row["count"] = int(row.get("count") or 0) + 1
-            break
-    else:
-        rows.append({"text": text, "reason": REFUTED_REASON, "count": 1})
-    rows = rows[-REFUTED_LIMIT:]
-    tmp = path.with_name(path.name + ".tmp")
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp.write_text(
-            json.dumps(rows, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-        )
-        os.replace(tmp, path)
-    except OSError:
-        pass
-
-
-def _record_settled_claim(cfg, event: dict) -> None:
-    """Append a refutation for a settled trial whose result opposed its claim.
-
-    Only a *recorded* event reaches here, and only a settled one carries a
-    claim, so ``agent_error``, ``crash`` and ``guard_failed`` can neither append
-    nor increment: a dead agent refuted nothing.
-    """
-    record = event.get("hypothesis")
-    if not isinstance(record, dict):
-        return
-    if record.get("sign_match") is not False:
-        return
-    _record_refutation(cfg, str(record.get("text") or ""))
-
-
-def _phase_of(progress: Optional[Progress]) -> str:
-    """The stage to blame for a death: a known one, else ``agent``.
-
-    ``agent`` is where every iteration starts, so an unknown phase is not
-    guessed at from the traceback — it falls back to the beginning.
-    """
-    phase = getattr(progress, "phase", None)
-    return phase if phase in PHASES else "agent"
 
 
 def _attempt(
@@ -647,9 +188,6 @@ def _attempt(
     )
     emit(event)
     return event
-
-
-# ─── phases ──────────────────────────────────────────────────────────────────
 
 
 def _baseline(cfg, ledger: ledger_mod.Ledger, state: State, emit: Emitter) -> None:
@@ -951,123 +489,6 @@ def _one_iteration(
         # because no claim about the candidate was made.
         return rejected(decide_mod.INCONCLUSIVE, **judged)
     return rejected("discard", provenance=provenance, **judged)
-
-
-def _planned_stops(cfg, opts: Options) -> List[str]:
-    stops: List[str] = []
-    if cfg.target is not None:
-        op = "<=" if cfg.direction == "lower" else ">="
-        stops.append(f"target {op} {cfg.target:g}")
-    stops.append(f"plateau {opts.plateau} consecutive non-keeps")
-    stops.append(f"max-iterations {opts.max_iterations}")
-    stops.append(
-        "max-wall " + (f"{opts.max_wall:g}s" if opts.max_wall else "unlimited")
-    )
-    stops.append(f"max-crashes {opts.max_crashes} consecutive")
-    return stops
-
-
-def _dry_run(cfg, adapter, state: State, opts: Options, emit: Emitter) -> int:
-    """Validate everything, print the plan, touch nothing."""
-    mismatched = config_mod.protected_mismatches(cfg)
-    if mismatched:
-        raise config_mod.ConfigError(
-            "protected files do not match their recorded hashes: " + ", ".join(mismatched)
-        )
-
-    binary = adapter.resolve_binary()
-    if binary and shutil.which(binary) is None:
-        raise config_mod.ConfigError(f"adapter binary {binary!r} is not on PATH")
-
-    before = gitops.status_paths(cfg.repo)
-    try:
-        guard_ok, guard_log = measure_mod.run_guard(cfg)
-        if not guard_ok:
-            raise config_mod.ConfigError(
-                "guard fails: " + (guard_log.splitlines() or [""])[-1]
-            )
-        measurement = measure_mod.measure(cfg)
-        if not measurement.ok:
-            raise config_mod.ConfigError(
-                "verify produced no metric: "
-                + (measurement.log_tail.splitlines() or [""])[-1]
-            )
-    finally:
-        # "touch nothing" includes the artifacts a verify writes.
-        _sweep_artifacts(cfg, before)
-
-    incumbent = state.incumbent or {
-        "metric": measurement.value,
-        "commit": gitops.head(cfg.repo),
-    }
-    prompt = prompt_mod.build_prompt(
-        cfg,
-        prompt_mod.PromptState(
-            baseline=(state.baseline or {}).get("metric", measurement.value),
-            incumbent=incumbent["metric"],
-            incumbent_commit=incumbent["commit"],
-            trials=state.trials,
-            hypotheses=opts.hypotheses,
-        ),
-    )
-    argv = adapter.argv(prompt, cfg.repo, state=cfg.state_dir)
-    placeholder = f"<prompt: {len(prompt)} chars>"
-    prompt_file = str(adapter.prompt_path(cfg.repo, cfg.state_dir))
-    shown = [
-        placeholder if token in (prompt, prompt_file) else token for token in argv
-    ]
-
-    plan = {
-        "dry_run": True,
-        "metric": measurement.value,
-        "metric_name": cfg.metric_name,
-        "direction": cfg.direction,
-        "argv": shown,
-        "stops": _planned_stops(cfg, opts),
-    }
-    if emit.json_output:
-        print(json.dumps(plan, sort_keys=True), file=emit.stream, flush=True)
-        return 0
-
-    emit.note(f"dry run — validated config, clean tree, protected hashes, adapter ({adapter.name})")
-    emit.note(
-        f"metric: {cfg.metric_name}={measurement.value:g} "
-        f"({'lower' if cfg.direction == 'lower' else 'higher'} is better)"
-    )
-    emit.note("adapter argv: " + " ".join(shown))
-    # The prompt is an argv element for the harness adapters and a file for the
-    # command adapter, so its size is also stated on its own line.
-    emit.note(f"prompt: {placeholder}")
-    emit.note("stops: " + "; ".join(plan["stops"]))
-    emit.note("nothing was committed and no events were written")
-    return 0
-
-
-def _resume(cfg, ledger: ledger_mod.Ledger, events: Sequence[dict], state: State, emit: Emitter) -> None:
-    """Supersede the ledger's final stop with a ``resume`` when a run continues.
-
-    Resuming is a supported operation, so a second invocation must not simply
-    append a second final stop: the ledger is a sequence of segments, and the
-    stop that ended the previous one stays true for that segment only. The
-    resume event is written before any new work, so an interrupted resume leaves
-    a ledger that still replays.
-    """
-    if not events or events[-1].get("type") != "stop":
-        return
-    incumbent = state.incumbent or {}
-    event = ledger.append(
-        {
-            "type": "resume",
-            "iteration": state.next_iteration - 1,
-            "metric": incumbent.get("metric"),
-            "commit": incumbent.get("commit"),
-            "after": events[-1].get("reason"),
-        }
-    )
-    emit(event)
-
-
-# ─── entry point ─────────────────────────────────────────────────────────────
 
 
 def run(cfg, adapter, ledger: ledger_mod.Ledger, opts: Options, emit: Emitter) -> int:

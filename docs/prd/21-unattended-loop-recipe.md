@@ -7,7 +7,9 @@
 > ladder that fails closed. The loop that follows the fire is the engine this
 > repo already has: the schedule wakes it, the recipe is how it is woken.
 > **Domain:** `urc` — unattended recipe. **Canonical tests:**
-> `tests/unit/test_supervisor_recipe.py` (`AC-URC-001..024`),
+> `tests/unit/test_supervisor_recipe.py` (installer and control, mostly
+> `AC-URC-001..013`) and `tests/unit/test_supervisor_recipe_launch.py` (the
+> launcher and ladder, mostly `AC-URC-014..024b`) — `AC-URC-024` spans both,
 > `tests/integration/test_supervisor_install.py` (`AC-URC-201..203`).
 > **Grounding:**
 > [unattended-loop-recipe](../../kb/concepts/unattended-loop-recipe.md),
@@ -21,8 +23,9 @@
 > fired session drives `init` / `run` / `status` / `report` exactly as a human
 > would. The one additive engine change is the round marker — a file a run
 > writes and removes, so a schedule can see a detached run it did not start.
-> **Stage 6:** `docs/25-unattended-loop-recipe.md` — **pending**; it is written
-> from a live install, not from this plan. (`docs/21` is the agent-evals record:
+> **Stage 6:** [docs/25](../25-unattended-loop-recipe.md) — verdict `works`
+> without a live scheduler (written by PRD 33 from a temporary-root install;
+> the lane lease now gates the fire). (`docs/21` is the agent-evals record:
 > downstream numbering fixes PRD 20's record at 21, so this PRD's record takes
 > the next free number.)
 
@@ -131,7 +134,8 @@ binding that is not the shipped one, loads the real launcher's helper
 resolution unpatched, and asserts that `install.py`, `control.py` and
 `launch.py` carry no scheduler command text, env name or `--hermes-*` alias
 (the binding module is exempt — it is the scheduler). _Verify:_
-`tests/unit/test_supervisor_recipe.py` (AC-URC-024, AC-URC-024b).
+`tests/unit/test_supervisor_recipe.py`,
+`tests/unit/test_supervisor_recipe_launch.py` (AC-URC-024, AC-URC-024b).
 - **SC-urc-5 — The root never comes from `$HOME`, and a non-profile is
 refused.** The order is `--root` → the binding's explicit root env → its
 scope-home env (whose root is the parent's parent when the parent is the
@@ -156,7 +160,12 @@ documented: `ps -p <pid>` to prove it is not a run, then
 `rm <state_dir>/round.marker`. The process pattern matches the argv actually
 used — flags may sit between the program and `run` — behind a deliberately
 broad prefilter, and the suite pins that the naive literal guard **fails** on
-that shape. _Verify:_ `tests/unit/test_supervisor_recipe.py` (AC-URC-014,
+that shape. *Amended by PRD 33 (SC-swp-6, SC-swp-7):* after the process scan the
+ladder claims the lane lease (`autoresearch/supervisor/lease.py`), then runs the
+optional `pre_fire_cmd`, then fires; the marker guard stays. A config key
+outside the launcher's defaults, or malformed config JSON, stops the tick with
+exit 2 before the first guard.
+_Verify:_ `tests/unit/test_supervisor_recipe_launch.py` (AC-URC-014,
 AC-URC-015, AC-URC-016, AC-URC-017, AC-URC-021, AC-URC-022, AC-URC-022b,
 AC-URC-022c, AC-URC-022d, AC-URC-022e, AC-URC-023).
 - **SC-urc-7 — The prompt is rendered from repo state and names only real
@@ -168,8 +177,8 @@ a labelled string and never raises; no `${` survives; the charter falls back
 to a clearly marked `[ADOPTER-SUPPLIED …]` block. Every engine verb the prompt
 names exists in the CLI's parser or the wrapper's `profile` dispatch, with an
 invented verb as the negative control. _Verify:_
-`tests/unit/test_supervisor_recipe.py` (AC-URC-019, AC-URC-019b, AC-URC-020),
-`tests/integration/test_supervisor_install.py` (AC-URC-202).
+`tests/unit/test_supervisor_recipe_launch.py` (AC-URC-019, AC-URC-019b,
+AC-URC-020), `tests/integration/test_supervisor_install.py` (AC-URC-202).
 - **SC-urc-8 — Install is not resume; the operator loop shares one lookup.**
 `status` is read-only; `pause` / `resume` issue the scheduler's command, then
 **re-read** and exit 1 when the state did not move; no job or two jobs exit 2
@@ -275,6 +284,6 @@ forced clear, the control re-read ignored, the merge compared against the
 renamed dict instead of the config on disk) each turn the suite red. **Medium**
 for the end-to-end fire: the ladder is proved against a stubbed session API and
 a fake scheduler, and the marker against the real engine, but no live scheduler
-has fired this recipe in this repo yet — which is why the stage-6 record is
-`pending` and this PRD does not claim `works`. **Low** for any claim about a
-scheduler this repo has not bound.
+has fired this recipe in this repo yet — which is why the stage-6 record
+(docs/25) claims `works` only without a live scheduler. **Low** for any claim
+about a scheduler this repo has not bound.

@@ -418,6 +418,10 @@ def render(record: Mapping[str, Any]) -> str:
         "(recorded, not re-measured)"
     )
     lines.append(f"- state: `{record.get('state_dir')}`")
+    provenance = record.get("provenance")
+    if isinstance(provenance, Mapping) and provenance.get("program_sha256"):
+        # Short form: the record names which program ran, not how to fetch it.
+        lines.append(f"- program_sha256: {_short(provenance['program_sha256'])}")
     lines.append("")
     lines += ["## Readings", "", "| leg | unit | before | after | verdict | note |",
               "|-----|------|--------|-------|---------|------|"]

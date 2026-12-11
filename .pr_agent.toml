@@ -19,8 +19,8 @@
 # workflow to a model PR-Agent's built-in MAX_TOKENS table does not know).
 # PR-Agent errors out without this: "Model ... is not defined in MAX_TOKENS ...
 # or set a positive value for it in config.custom_model_max_tokens".
-# 32000 = PR-Agent's own default for known models; matches the gateway's
-# LiteLLM default context window for zai/glm-5.3-flash.
+# 32000 = this gateway's window for zai/glm-5.3-flash, not PR-Agent's own
+# default: 0.51.0 raised that to 256000, a budget the gateway would reject.
 custom_model_max_tokens = 32000
 
 # Stop PR-Agent's built-in fallback models from being tried: the defaults
@@ -36,11 +36,14 @@ fallback_models = ""
 # - Flag any new tracked file outside the document funnel (AGENTS.md).
 # - Treat a new `uses:` without a 40-hex SHA as a blocking finding.
 # """
-# Minimum self-scored confidence for an inline suggestion to be posted (0.0-1.0).
-# suggestions_score_threshold = 0.0
+# Drop findings below this model-reported confidence (0-10); 0 keeps every
+# finding and does not ask the model for one. PR-Agent 0.51.0's key: the older
+# `suggestions_score_threshold` is not in this release's configuration.
+# min_finding_confidence = 0
 
 [pr_description]
 # extra_instructions = "Summarize the change in three bullets; list the test ids added."
 
-[pr_code_suggestions]
-# extra_instructions = "Prefer surgical diffs; do not propose reformatting-only changes."
+# No [pr_code_suggestions] section: PR-Agent 0.51.0 makes /improve run /review,
+# which retires the `suggestions` check run and ignores that section's
+# settings. A suggestions-specific instruction belongs in [pr_reviewer].

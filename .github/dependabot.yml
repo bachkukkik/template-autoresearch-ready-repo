@@ -1,6 +1,9 @@
 # Dependabot config (AC-QC-006). The three ecosystems this repo actually uses:
 # github-actions keeps the SHA pins current (AC-QC-002's standing counterweight),
-# pip covers the service, docker covers the service image + base.
+# pip covers the service's one pyproject, docker the service image + base.
+# The docker entry names the directory holding the Dockerfile —
+# `/autoresearch` itself has none, so a scan of it failed every run
+# (AC-SWP-001).
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -12,6 +15,6 @@ updates:
     schedule:
       interval: weekly
   - package-ecosystem: docker
-    directory: /autoresearch
+    directory: /autoresearch/service
     schedule:
       interval: weekly

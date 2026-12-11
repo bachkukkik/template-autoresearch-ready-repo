@@ -17,9 +17,17 @@
 2026-11-03 research (video + 3 subagent briefs, captured in the raw source
 above) concluded the strongest purpose-built OSS reviewer is PR-Agent:
 MIT-licensed, model-agnostic via LiteLLM (any OpenAI-compatible endpoint),
-every-forge, actively maintained (v0.50.0 — the upstream alignment of 2026-11-16
-bumped the pin from v0.49.0 to commit `e673a02`, so the 2026-10-25 release date
-recorded before that bump is no longer current). Key benchmark finding adopted
+every-forge, actively maintained (v0.51.0 — the 2026-12-11 alignment bumped
+the pin from v0.50.0 to commit `e34269a`, superseding the v0.49.0 →
+`e673a02` bump of 2026-11-16, so the 2026-10-25 release date recorded
+before either bump is no longer current). Its breaking changes are applied
+here: `/improve` now runs `/review`, so `.pr_agent.toml` carries no
+`[pr_code_suggestions]` section; the CLI exits non-zero on a failed command,
+so a failed review turns the job red instead of passing quietly; and the token
+knobs moved apart — 0.51.0 raised `max_model_tokens`' default to 256000, so the
+tuning file instead pins `custom_model_max_tokens = 32000`, a different key
+holding the gateway's own window for a model its built-in table does not know.
+Key benchmark finding adopted
 here: purpose-built single-call pipelines beat free-form agentic loops at defect
 finding, so PR-Agent is the every-PR reviewer; deep repo-wide questions stay
 with the agent harnesses of PRD-17. *(Upstream — the foundation template
@@ -96,7 +104,7 @@ comments verbatim into `.env`. _Verify:_
 `tests/unit/test_pr_agent_adoption.py` (AC-PRA-007 — boolean literal for the
 flag, placeholders for the credential names).
 - **SC4 — Tuning lives in one committable file.** Repo-root `.pr_agent.toml`
-exists, holds commented tuning knobs (`extra_instructions`, suggestion score
+exists, holds commented tuning knobs (`extra_instructions`, finding-confidence
 threshold) and no credential-looking values; a comment names the docs.
 _Verify:_ `tests/unit/test_pr_agent_adoption.py` (AC-PRA-008).
 - **SC5 — The instructions surface knows the feature.** README carries a

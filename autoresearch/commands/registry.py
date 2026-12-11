@@ -52,6 +52,7 @@ TARGET_IMPORT = "autoresearch/target/import_runs.py"
 SUPERVISOR_INSTALL = "autoresearch/supervisor/install.py"
 SUPERVISOR_CONTROL = "autoresearch/supervisor/control.py"
 SUPERVISOR_LAUNCH = "autoresearch/supervisor/overnight/launch.py"
+SUPERVISOR_LEASE = "autoresearch/supervisor/lease.py"
 DEFAULT_RECIPE = "autoresearch/supervisor/overnight"
 
 #: One target profile name: a file stem under ``autoresearch/targets/``, never a path.
@@ -136,6 +137,9 @@ TARGET_NAME = _flag("name", "name", "declared profile name under autoresearch/ta
                     positional=True, required=True)
 RECIPE_DIR = _flag("recipe_dir", "str", "the recipe directory (holds recipe.json)",
                    positional=True)
+#: The lease file every lease verb takes; its default is the runs directory.
+LEASE_FILE_FLAG = _flag("--lease-file", "str",
+                        "the lease JSON (default: the runs directory's lease.json)")
 SCHEDULER = {
     "profile": _flag("--profile", "str", "profile name"),
     "root": _flag("--root", "str", "scheduler root"),
@@ -355,6 +359,60 @@ COMMANDS: list[dict] = [
         tool=SUPERVISOR_CONTROL, prefix=("resume",),
         args={"recipe_dir": {**RECIPE_DIR, "default": DEFAULT_RECIPE}, **SCHEDULER},
         mutates=True, executes_target_code=False, local_only=True, timeout=120,
+    ),
+    _command(
+        "supervisor", "lease-status",
+        "print the lane's lease: holder, pid, pgid, age, state",
+        tool=SUPERVISOR_LEASE, prefix=("status",),
+        args={"lane": _flag("--lane", "str", "only this lane"),
+              "lease_file": {**LEASE_FILE_FLAG},
+              "json_output": _flag("--json", "bool", "emit one JSON object")},
+        mutates=False, executes_target_code=False, timeout=60,
+    ),
+    _command(
+        "supervisor", "lease-acquire",
+        "claim a lane for this process; a live holder is a refusal naming it",
+        tool=SUPERVISOR_LEASE, prefix=("acquire",),
+        args={"lane": _flag("--lane", "str", "the lane to claim", default="overnight"),
+              "holder": _flag("--holder", "str", "who claims it", required=True),
+              "pid": _flag("--pid", "int", "the holder's pid (default: this one)"),
+              "pgid": _flag("--pgid", "int", "the writer's process group"),
+              "note": _flag("--note", "str", "one line about the run"),
+              "session_id": _flag("--session-id", "str",
+                                  "the session the holder fired"),
+              "max_seconds": _flag("--max-seconds", "float",
+                                   "the hard cap in seconds (default: six hours)"),
+              "lease_file": {**LEASE_FILE_FLAG},
+              "json_output": _flag("--json", "bool", "emit one JSON object")},
+        mutates=True, executes_target_code=False, timeout=120,
+    ),
+    _command(
+        "supervisor", "lease-release",
+        "drop a lane this holder holds; needs the holder and pid, or --force",
+        tool=SUPERVISOR_LEASE, prefix=("release",),
+        args={"lane": _flag("--lane", "str", "the lane to release",
+                            default="overnight"),
+              "holder": _flag("--holder", "str",
+                              "the holder's name (required unless --force)"),
+              "pid": _flag("--pid", "int", "the holder's pid (required unless --force)"),
+              "force": _flag("--force", "bool",
+                             "clear the lane whatever it names (logged)"),
+              "lease_file": {**LEASE_FILE_FLAG},
+              "json_output": _flag("--json", "bool", "emit one JSON object")},
+        mutates=True, executes_target_code=False, timeout=120,
+    ),
+    _command(
+        "supervisor", "lease-sweep",
+        "free dead and expired lanes, ending the group a cap stopped",
+        tool=SUPERVISOR_LEASE, prefix=("sweep",),
+        args={"lane": _flag("--lane", "str", "only this lane"),
+              "grace": _flag("--grace", "float",
+                             "seconds between SIGTERM and SIGKILL"),
+              "kill_grace": _flag("--kill-grace", "float",
+                                  "seconds to wait after SIGKILL"),
+              "lease_file": {**LEASE_FILE_FLAG},
+              "json_output": _flag("--json", "bool", "emit one JSON object")},
+        mutates=True, executes_target_code=False, timeout=120,
     ),
     # -- the catalog itself ---------------------------------------------------
     _command(
