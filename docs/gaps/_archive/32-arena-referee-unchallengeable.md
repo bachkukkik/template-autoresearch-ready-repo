@@ -14,8 +14,9 @@
 
 ## Evidence
 
-Downstream: 250 tribunal tests (`AC-TRB-001..084`), the chain verified on
-seasons 46–47, no live case filed (`docs/58`, verdict `partial`). Template:
+Downstream: 161 tribunal tests (`AC-TRB-001..084`), the chain sealed over
+one closed season (47), no live case filed (`docs/58`, verdict
+`partial`). Template:
 `grep -rn tribunal autoresearch/contract` → no hits.
 
 ## Impact

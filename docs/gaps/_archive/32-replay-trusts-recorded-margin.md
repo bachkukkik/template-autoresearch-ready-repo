@@ -27,5 +27,5 @@ clean — a reward-hack path past the eval layer's only gate.
 
 Code change + test — PRD 32 SC-lpd-3..5: `ledger.py` re-derives the margin from
 the event's own values and quantile, validates `margin_quantile` and `cost`;
-`tests/unit/test_launchpad_ledger.py` (`AC-LPD-010..016`, 22 tests). Closes
+`tests/unit/test_launchpad_ledger.py` (`AC-LPD-010..016`, 33 tests). Closes
 #63.

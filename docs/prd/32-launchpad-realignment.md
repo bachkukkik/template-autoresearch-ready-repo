@@ -49,7 +49,7 @@ Three findings from a read-only survey on 2026-12-11 drive this PRD.
    team may contest a ruling through a tribunal: file → steelman → hashed
    protocol → clean re-measure → ruling under a stated review class →
    one appeal on a *different* route. The fork carries it in 1,147 + 545 LOC
-   (156 tribunal tests) — and has **never played a live case**. Its chain is
+   (161 tribunal tests) — and has **never played a live case**. Its chain is
    its newest mechanism: added 2026-12-10, it has sealed one closed season
    (47) plus season 48's in-flight rounds. The template's arena kit (PRD 31)
    has seats and settlement but no chain and no tribunal.

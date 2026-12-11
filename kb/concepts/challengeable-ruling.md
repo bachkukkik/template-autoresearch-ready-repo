@@ -160,6 +160,19 @@ two reads affirms. A pending remedy is written to disk before the tree moves,
 so a crash leaves a reported pending state rather than silence, and a filing
 route equal to the steelman route is refused before any model call.
 
+## This template's port
+
+The arena kit here (`autoresearch/contract/examples/arena/`, PRD 32) ships a
+narrower shape than the downstream module `[M]`: **seven** states
+(`filed → steelmanned → registered → ruled → appealed → final`, with `closed`
+as the no-appeal ending) — the fork's `disproof` and `experimented` stages
+fold into `ruled`, because a scripted case carries its re-measured reads in
+the protocol — and **two** review classes, `exact` and `noisy`; `judgement`
+is not ported. The chain detects an edit, deletion, reorder or truncation,
+but a chain rebuilt and re-sealed from scratch verifies by construction:
+only an external anchor (a published close digest, or the kit's rebuild from
+source records in `play.py chain --check`) catches it.
+
 ## Honest limits
 
 - **No live case has been decided anywhere in the record.** The downstream

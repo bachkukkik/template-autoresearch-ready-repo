@@ -221,7 +221,7 @@ if [ ! -f tests/run.sh ]; then
 fi
 if [ "$bad" -eq 0 ]; then
   pass "python3 and tests/run.sh are present"
-  say "next: bash tests/run.sh --with-e2e"
+  say "next: bash tests/run.sh  (add --with-e2e only with the service layer on)"
 else
   fail "toolchain / test runner"
 fi

@@ -27,7 +27,8 @@ CLI owning commit, measure, keep/discard and the record — not a service, and n
 a hosted platform (PRD 32, SC-lpd-14).
 
 **Proven core** — inherit this. The proof run at the end of this section
-exercises all of it.
+exercises the engine loop, the replay-validated ledger and the chained
+record; the contract and the target profile are proven by their own records.
 
 | Piece | What it gives you | Proven by |
 |---|---|---|
@@ -37,8 +38,8 @@ exercises all of it.
 | Target profile | one declared profile the run is priced against, hashed into provenance | PRD 22, `docs/prd/22-target-profile.md` |
 | Chained round record | each round record seals the one before it | `autoresearch/contract/examples/arena/chain.py`, `tests/unit/test_arena_chain.py` |
 
-**Optional layers** — adopt one only if you ship that layer. None of them is on
-the proof run's path.
+**Optional layers** — adopt one only if you ship that layer. Only the arena's
+scripted tribunal replay is on the proof run's path; it needs no service.
 
 | Piece | What it adds | Proven / gated by |
 |---|---|---|
@@ -96,7 +97,7 @@ runs on a fresh clone, on a deploy host and in CI. It checks, one PASS/FAIL line
 4. `.credentials/` ships its `.example` shape and ignores real files;
 5. `graphify-out/` artifacts are ignored by rule;
 6. `python3` and `tests/run.sh` are present — then prints the next command
-   (`bash tests/run.sh --with-e2e`).
+   (`bash tests/run.sh`; `--with-e2e` only with the service layer on).
 
 Checks 1–3 mirror the `doctrine` job, so a clone that passes here is a clone CI accepts.
 Non-zero exit and a named failure per problem; the first FAIL is the one to fix first.
