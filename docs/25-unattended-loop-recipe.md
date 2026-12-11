@@ -70,7 +70,7 @@ scheduler from `tests/unit/_supervisor_support.py`:
 | Step | Command | Result |
 |---|---|---|
 | dry-run install | `install.py autoresearch/supervisor/overnight --profile overnight --root <tmp> --bin <fake> --dry-run` | `would write …launch.config.json`, `would run … cron create … --schedule every 60m`, `[dry-run, nothing written]` |
-| install | same, without `--dry-run` | `created`, `job 08ba06325be2 … [installed, verified]`; five files under `profiles/overnight/scripts/` |
+| install | same, without `--dry-run` | `created`, `job 08ba06325be2 … [installed, verified]`; four files under `profiles/overnight/scripts/` (launcher, its config, prompt template, charter) |
 | re-install | same again | `edited`, same job id, one job in the store |
 | installed launcher | `<prefix>-launch.py --dry-run` | exit 0, a 76-line prompt rendered from the installed template |
 | live holder | `lease.py acquire --holder manual-run --pid <sleep> --pgid <sleep>` | `acquired`, exit 0 |

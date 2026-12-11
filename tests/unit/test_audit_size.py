@@ -210,8 +210,8 @@ def test_size_exempt_paths_are_skipped_and_counted(tmp_path, capsys):
     assert size.is_exempt("kb/log.md.bak") is False
     assert size.is_exempt("nested/kb/log.md") is False
     assert size.is_exempt("autoresearch/uv.lock") is True
-    # The contract examples are measured, not exempt: AC-TPL-014 pins
-    # prepare.py, which is 37 KB and so needs no exemption to pass the cap.
+    # The contract examples are measured, not exempt: ex4's prepare.py is
+    # 37 KB, so it passes the cap without an exemption.
     assert size.is_exempt(
         "autoresearch/contract/examples/ex4-llm-repo-speedup/prepare.py"
     ) is False

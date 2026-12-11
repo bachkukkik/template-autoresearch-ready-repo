@@ -388,8 +388,14 @@ def installed(root, **overrides):
 
 
 def wire(monkeypatch, stub):
+    """Bind the stub and a ladder that reaches the lease on any host.
+
+    The process scan reads the real process table, so an engine run on the
+    host would refuse the fire before the lease is ever consulted.
+    """
     monkeypatch.setattr(launch, "helpers", lambda repo, name="hermes": (guards, stub))
     monkeypatch.setattr(guards, "in_window", lambda **kwargs: True)
+    monkeypatch.setattr(guards, "live_process", lambda: None)
 
 
 def log_text(script):
@@ -449,8 +455,9 @@ def test_a_repo_without_the_lease_module_skips_instead_of_firing(
     bare.mkdir()
     shutil.copy(SUPERVISOR / "guards.py", bare / "guards.py")
     stub = StubBinding()
-    monkeypatch.setattr(launch, "helpers",
-                        lambda *a, **k: (_load("bare_guards", bare / "guards.py"), stub))
+    bare_guards = _load("bare_guards", bare / "guards.py")
+    monkeypatch.setattr(bare_guards, "live_process", lambda: None)
+    monkeypatch.setattr(launch, "helpers", lambda *a, **k: (bare_guards, stub))
     monkeypatch.setattr(guards, "in_window", lambda **kwargs: True)
     assert launch.main(["--force"], script=script) == 0
     assert stub.fired == []

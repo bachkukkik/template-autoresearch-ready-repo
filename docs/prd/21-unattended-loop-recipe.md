@@ -7,7 +7,9 @@
 > ladder that fails closed. The loop that follows the fire is the engine this
 > repo already has: the schedule wakes it, the recipe is how it is woken.
 > **Domain:** `urc` — unattended recipe. **Canonical tests:**
-> `tests/unit/test_supervisor_recipe.py` (`AC-URC-001..024`),
+> `tests/unit/test_supervisor_recipe.py` (installer and control, mostly
+> `AC-URC-001..013`) and `tests/unit/test_supervisor_recipe_launch.py` (the
+> launcher and ladder, mostly `AC-URC-014..024b`) — `AC-URC-024` spans both,
 > `tests/integration/test_supervisor_install.py` (`AC-URC-201..203`).
 > **Grounding:**
 > [unattended-loop-recipe](../../kb/concepts/unattended-loop-recipe.md),
@@ -158,7 +160,12 @@ documented: `ps -p <pid>` to prove it is not a run, then
 `rm <state_dir>/round.marker`. The process pattern matches the argv actually
 used — flags may sit between the program and `run` — behind a deliberately
 broad prefilter, and the suite pins that the naive literal guard **fails** on
-that shape. _Verify:_ `tests/unit/test_supervisor_recipe_launch.py` (AC-URC-014,
+that shape. *Amended by PRD 33 (SC-swp-6, SC-swp-7):* after the process scan the
+ladder claims the lane lease (`autoresearch/supervisor/lease.py`), then runs the
+optional `pre_fire_cmd`, then fires; the marker guard stays. A config key
+outside the launcher's defaults, or malformed config JSON, stops the tick with
+exit 2 before the first guard.
+_Verify:_ `tests/unit/test_supervisor_recipe_launch.py` (AC-URC-014,
 AC-URC-015, AC-URC-016, AC-URC-017, AC-URC-021, AC-URC-022, AC-URC-022b,
 AC-URC-022c, AC-URC-022d, AC-URC-022e, AC-URC-023).
 - **SC-urc-7 — The prompt is rendered from repo state and names only real

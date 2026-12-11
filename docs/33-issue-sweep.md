@@ -57,15 +57,15 @@ Observed on 2026-12-11 in the branch worktree:
 
 | Check | Result |
 |---|---|
-| `tests/unit` | 885 passed after `docs/25` and this record landed (884 + the link test) |
-| `audit-size.py` (no flag) | 465 tracked files within 40,960 bytes, largest 40,166 B (`docs/11`) |
-| `audit-chars.py` | 0 of 7,870 lines over 80 |
+| `tests/unit` | 890 passed (with `tests/requirements-service.txt`); core-only, the seven service modules skip |
+| `audit-size.py` (no flag) | every tracked file within 40,960 bytes, 0 over, largest 40,166 B (`docs/11`) |
+| `audit-chars.py` | 0 of 7,926 lines over 80 |
 | `audit_pyramid.py` | 3 foundations green, ratio 6.1 % |
-| `AGENTS.md` | 19,493 → 16,848 characters, 362 → 307 lines, headroom 3,152 (AC-SWP-070) |
+| `AGENTS.md` | 19,494 → 16,848 characters, 362 → 307 lines, headroom 3,152 (AC-SWP-070) |
 | prose-gate opt-out | a 113-character line in a copy: `PROSE_GATES_ENABLED=false` → green; unset → `test_chars_holds_on_real_repo` red |
-| lease suite ×3 | 38 passed each run; eight-process claim race, one winner per round |
+| lease suite ×3 | 38 passed each run with the service deps (32 + 6 integration skips core-only); eight-process claim race, one winner per round |
 | loop split | 46 of 47 function bodies AST-identical to `main`; the 47th is #71's one line |
-| test splits | 96 → 96 tests (one renamed, one added, by the lease work) |
+| test splits | 96 → 97 tests: 95 moved unchanged, one renamed and one added by the lease work |
 | PR-Agent pin | `gh api repos/The-PR-Agent/pr-agent/git/ref/tags/v0.51.0` → `e34269a…`, licence MIT |
 | #77 count | `find autoresearch/league/runs -name 'seat-*-contest.json'` downstream → 12 files, every one `cases: 0`, `docket_root: null`; no `.autoresearch/contest/` |
 
@@ -77,7 +77,8 @@ The recipe walk for the lease and launcher is recorded in
 - Every issue has a test or a measured close; no SC rests on prose alone.
 - The proven downstream shapes were taken where the issue proposed another:
   config keys over a hook (#73), provenance over a required field (#71), the
-  lease's invariants over its full 2,381 lines (#76).
+  lease's invariants over its 1,448 lines, 2,381 with the session
+  supervisor (#76).
 - Reviews before merge caught a lease release any caller could trigger, a
   sweep that ignored its lane, an opt-out that its own test defeated, and a
   size exemption justified by the wrong file; all were fixed.

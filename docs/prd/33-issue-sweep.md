@@ -50,8 +50,9 @@ at `116a69f` and the downstream instance at `58268ec`:
 - Supervisor: `autoresearch/supervisor/overnight/{launch.py,
   config.example.json,prompt.tmpl.txt}`, a new
   `autoresearch/supervisor/lease.py`, the guard ladder.
-- Gates: `scripts/audit-size.py` (`DEFAULT_MAX_KB = 40`), the `Machine gates`
-  step, `tests/unit/test_audit_{chars,size}.py`.
+- Gates: `scripts/audit-size.py` (`DEFAULT_MAX_KB = 40`), the `Pyramid gate`
+  and `Prose gates` steps, `tests/unit/test_audit_chars.py`,
+  `tests/unit/test_audit_size.py`.
 - Size splits: `tests/unit/test_harness_neutrality.py`,
   `tests/unit/test_engine_loop.py`, `tests/unit/test_supervisor_recipe.py`,
   `PRD.md`.
@@ -121,7 +122,7 @@ at `116a69f` and the downstream instance at `58268ec`:
   real), the installed launcher's `--dry-run`, and a lease held across two
   launches. _Verify:_ [docs/25](../25-unattended-loop-recipe.md) §
   *Verification*.
-- **SC-swp-9 — Prose gates are opt-out (#74).** The `Machine gates` step's
+- **SC-swp-9 — Prose gates are opt-out (#74).** The `Prose gates` step's
   char and size audits run unless the repository variable
   `PROSE_GATES_ENABLED` is `false`; the two corpus-wide assertions skip under
   the same switch; the pyramid audit and every synthetic audit test still
@@ -175,7 +176,8 @@ at `116a69f` and the downstream instance at `58268ec`:
 ## Assumptions
 
 - [ASSUMPTION] **A minimal lease keeps the downstream invariants.** The
-  downstream lease is 2,381 lines; the template ports the lane lock,
+  downstream lease is 1,448 lines (2,381 with its session supervisor); the
+  template ports the lane lock,
   tri-state liveness, hard cap and process-group ownership, and leaves the
   session supervisor and league budgets downstream.
 - [ASSUMPTION] **40 KB is the honest cap.** Five files exceed it and each has
