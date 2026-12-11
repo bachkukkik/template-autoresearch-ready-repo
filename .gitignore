@@ -52,6 +52,10 @@ autoresearch/service/data/*
 scratchpads/*
 !scratchpads/.gitkeep
 
+# Closed gaps are local-only; their resolving PR is the record (gaps rule 5).
+docs/gaps/_archive/*
+!docs/gaps/_archive/.gitkeep
+
 # Harness-local runtime state; the symlinks into .agents/ stay tracked.
 .claude/*
 !.claude/skills

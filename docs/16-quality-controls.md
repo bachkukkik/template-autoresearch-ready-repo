@@ -18,7 +18,7 @@ The advisory half is `SECURITY.md`, `.github/CODEOWNERS`,
 ## Why
 
 - The workflows had no `permissions:` block, so they inherited the default token
-scope (gap [16](gaps/_archive/16-quality-controls-not-adopted.md)).
+scope (gap `16-quality-controls-not-adopted.md`, archived).
 - Every `uses:` pinned a mutable tag (`actions/checkout@v4`). A mutable tag can
 be re-pointed to attacker code
 ([actions-hardening](../kb/concepts/actions-hardening.md)).

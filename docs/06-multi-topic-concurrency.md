@@ -106,8 +106,8 @@ upgrade path in PRD-06).
 `files` requires the corpus root (README + PRD-06).
 - **Concurrency hazard:** out of scope; recorded here so the next session checks
 `git status` before editing (the `docs/gaps/06` record flipped to resolved in
-the same window and was archived inside the repo, at `docs/gaps/_archive/`,
-2026-09-18 — see `docs/gaps/README.md`, *Lifecycle*).
+the same window and was archived locally under the untracked
+`docs/gaps/_archive/`, 2026-09-18 — see `docs/gaps/README.md`, *Lifecycle*).
 
 ## Verdict
 

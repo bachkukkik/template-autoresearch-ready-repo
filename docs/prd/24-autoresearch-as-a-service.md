@@ -9,7 +9,7 @@
 > [autoresearch-engines-real-world](../../kb/comparisons/autoresearch-engines-real-world.md);
 > builds on PRD-05 (REST + MCP service), PRD-06 (multi-topic service) and PRD-17
 > (engine). Gap:
-> [24-three-loops-one-name](../gaps/_archive/24-three-loops-one-name.md).
+> `24-three-loops-one-name.md` (archived).
 
 ## Context
 

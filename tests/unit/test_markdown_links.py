@@ -10,11 +10,9 @@ Scope, and why each exclusion exists:
 - `kb/_archive/` — superseded records frozen as they were archived; a link into a
   tree that has since moved is part of the record, not a defect to fix (funnel
   rule 5: archive, never rewrite history).
-- `docs/gaps/_archive/` is **not** skipped. A closed gap is retained, never
-  deleted, its path structure preserved (funnel rule 7; `docs/gaps/README.md`) —
-  but retention is not link immutability: its references to the codebase and to
-  other docs stay maintained, so a stale one is a real defect and this check
-  reports it. (Nine of the first run's findings were archived gaps.)
+- `docs/gaps/_archive/` — closed gaps are local-only and gitignored except its
+  `.gitkeep`, so no tracked link reaches them; the directory-walk fallback skips
+  the tree too, so a local ignored archive cannot break this check.
 - `kb/raw/` — immutable source material, add-only (funnel rule 3); a broken link
   in an ingested source cannot be edited away.
 - `kb/` outside `kb/raw/` — layer-2 pages are `llm-wiki` output, never
@@ -61,6 +59,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SKIP_DIRS = (
     "kb/_archive/",
     "kb/raw/",
+    "docs/gaps/_archive/",
     "scratchpads/",
 )
 
@@ -209,7 +208,7 @@ def test_link_checker_skips_archive_and_generated_kb(tmp_path):
     """AC-FUN-005: the documented skips hold — archived records, immutable
     `kb/raw/`, and generated `kb/` layer-2 pages are not scanned."""
     for rel in ("kb/_archive/k.md", "kb/raw/source.md", "kb/concepts/concept.md",
-                "scratchpads/n.md", "docs/keep.md"):
+                "docs/gaps/_archive/g.md", "scratchpads/n.md", "docs/keep.md"):
         path = tmp_path / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("[gone](missing.md)\n", encoding="utf-8")

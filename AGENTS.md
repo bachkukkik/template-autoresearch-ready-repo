@@ -82,8 +82,8 @@ canonical once it travels with the repo.
 → plain text + "(archived)", logged in `kb/log.md`. → `kb/SCHEMA.md`
 6. **`scratchpads/` is never cited** as evidence by a tracked document.
 7. **Gaps are transient** — a `docs/gaps/` file closes with a `kb/raw/` ingest,
-a PRD edit, a code change with tests, or an issue, then archives; never
-deleted, its `NN` never reused (a tombstone remains). → `docs/gaps/README.md`
+a PRD edit, code + tests, or an issue, then moves to the untracked
+`docs/gaps/_archive/`; its PR is the record, `NN` never reused. → gaps README
 8. **Skill gates are absolute** — stage 3 requires `llm-wiki`, stage 6 requires
 `coding-agents-docs-guideline`; no harness mechanism = paste the skill's
 `SKILL.md` into the prompt and follow it manually (a missing tool never

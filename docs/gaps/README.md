@@ -68,7 +68,7 @@ sub1 gap sync  ──►  docs/gaps/NN-slug.md (open)
               resolution applied upstream
                           │
                           ▼
-              Status: resolved  ──►  moved to docs/gaps/_archive/ once merged
+              Status: resolved  ──►  moved to docs/gaps/_archive/ (local only)
 ```
 
 Rules:
@@ -81,14 +81,20 @@ it.
 4. **Every open gap has a row below.** `docs/README.md` points here for the gap
 listing — a gap file with no row is invisible to the next agent.
 5. **Where a resolved gap goes — this rule is the single statement of it:**
-`docs/gaps/_archive/`, its path structure preserved. The file **stays in the
-repo and is never deleted.** Every other file (see `docs/README.md`) points
-here rather than restating the location.
-6. **`NN` is never reused.** A gap withdrawn without a resolution leaves a
-**tombstone** rather than returning its number to circulation:
-`docs/gaps/_archive/NN-<slug>.md` carrying `**Status:** withdrawn`, an
-`**Opened:**` note, a one-line reason and a `**Superseded by:**` line naming
-the file that now owns the number.
+the file moves to `docs/gaps/_archive/`, its path structure preserved, on the
+local working tree only. The directory is tracked through its `.gitkeep`;
+every other file under it is gitignored. Its durable record is the PR or commit
+that resolved it, not the working tree: `git log --all -- docs/gaps/` recovers
+any closed gap. Every other file (see `docs/README.md`) points here rather
+than restating the location.
+6. **`NN` is never reused.** A withdrawn gap needs no tombstone file: the rule
+retires the number, and history holds the record. Check a candidate number
+against the archive's history before using it:
+
+   ```
+   git log --all --diff-filter=A --name-only --format= -- docs/gaps/ \
+     | grep -o '[0-9][0-9]-' | sort -u
+   ```
 
 ## Open gaps
 
@@ -97,16 +103,17 @@ the file that now owns the number.
 | 27 | [The 20 KB file-size cap cannot hold in this repo](27-file-size-cap-cannot-hold.md) | prd ↔ code | open | 2026-11-16 | convergence path: shrink the 22 measured files in waves (W1–W4), then drop `--max-kb 60` from the `Machine gates` step and `ADOPTED_KB` from `tests/unit/test_audit_size.py`; the gap closes when PRD 27's default is the gate — see [docs/27](../27-file-size-audit.md) |
 | 28 | [Seven veteran rules are declared, not enforced](28-veteran-rules-unenforced.md) | prd ↔ code | open | 2026-11-26 | one row at a time: a capability lands, its PRD moves the register row from `declared:` to `test:`, and its line goes; VD-09 closed that way, so the cheapest candidates are VD-18 then VD-19 (one settlement, twice), then VD-06 — see [PRD 28](../prd/28-veteran-layer.md) |
 
-Resolved gaps leave this directory but stay in the repo, their path structure
-preserved under `docs/gaps/_archive/` (rule 5). A withdrawn gap leaves a
-tombstone there instead of returning its `NN` to circulation (rule 6):
+Resolved gaps leave this directory: their files move to the local, untracked
+`docs/gaps/_archive/`, path structure preserved (rule 5). The list below is the
+index of closed gaps — each names its file and the PR/commit that resolved it,
+and each `NN` stays retired (rule 6):
 
 - **Archived 2026-12-11** — resolutions landed with PRD 32 (launchpad
-realignment), files moved to [`_archive/`](_archive/):
+realignment), files moved to the untracked `_archive/`:
 `32-replay-trusts-recorded-margin.md`, `32-kb-misquotes-upstream.md`,
 `32-arena-referee-unchallengeable.md`.
-- **Archived 2026-09-18** — resolutions landed in PR #9, files moved to
-[`_archive/`](_archive/): `04-corpus-counts-stale.md`,
+- **Archived 2026-09-18** — resolutions landed in PR #9, files moved to the
+untracked `_archive/`: `04-corpus-counts-stale.md`,
 `05-sc7-start-command-drift.md`, `05-sc8-upgrade-paths-undocumented.md`,
 `05-unit-auth-id-collision.md`, `06-runbook-unverified.md`,
 `06-test-mapping-ac-034-stale.md`.
@@ -127,22 +134,21 @@ skills + install sources, PRD 08 SC9–SC12), `11-examples-unreproducible.md`
 - **Archived 2026-11-10** — resolution landed in PRD-24 (four waves on
 `feat/autoresearch-as-a-service`; PRD-24 waves W1–W3 + the empirical record
 [docs/24](../24-autoresearch-as-a-service.md)): `24-three-loops-one-name.md`
-moved to
-[`_archive/24-three-loops-one-name.md`](_archive/24-three-loops-one-name.md).
+moved to the untracked `_archive/`.
 Renumbered 20 → 24 on 2026-11-15 with the topic files (downstream numbering
 wins).
 - **Archived 2026-11-26** — resolution landed in PRD-17 (the
 `autoresearch/engine/` package + the real-OSS target ex5; verified in
 [docs/17](../17-autoresearch-engine.md)): `17-loop-cannot-target-real-code.md`
-moved to [`_archive/`](_archive/), path preserved. Its `Status:` still read
+moved to the untracked `_archive/`, path preserved. Its `Status:` still read
 `open` while its own Resolution had said closed since PRD-17 landed, so it is
 archived as `resolved` (rule 5), not withdrawn.
 - **Archived 2026-11-27** — resolution landed in PRD-31 (the arena reference
 game under `autoresearch/contract/examples/arena/`; verified in
 [docs/31](../31-cs-arena-reference-game.md), verdict `works`):
-`31-game-layer-shipped-as-example.md` moved to [`_archive/`](_archive/), path
+`31-game-layer-shipped-as-example.md` moved to the untracked `_archive/`, path
 preserved, and archived as `resolved` (rule 5).
-- **Withdrawn tombstones** — `02-contract-files-missing.md`,
+- **Withdrawn** — `02-contract-files-missing.md`,
 `03-governance-tests-missing.md`, `04-corpus-tests-missing.md`,
 `05-dual-exposure-not-implemented.md`, `06-single-topic-no-isolation.md`.
 These predate this directory; their resolutions landed in PRs #3–#5, so they

@@ -107,8 +107,9 @@ files via the archive, and a malformed gap (a documented gap with no
 `tests/unit/test_docs_template.py` (AC-DOC-004/AC-DOC-006).
 
 - **SC5** — **Closed gaps keep their resolution record.** Gaps 03 and 07 are
-closed by this change: their files live under `docs/gaps/_archive/` with path
-structure preserved (never deleted, `NN` never reused), the live open-gaps
+closed by this change: their files moved to the local, untracked
+`docs/gaps/_archive/` with path structure preserved (`NN` never reused; the
+resolving PR is the record), the live open-gaps
 table correctly reports the empty set, and the re-ingested `kb/raw` articles
 the 03 closure rests on are sha-stamped and verified. _Verify:_
 `tests/unit/test_docs_template.py` (AC-DOC-004 — the row + archive scan;
