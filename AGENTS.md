@@ -1,56 +1,28 @@
 # Agent Instructions — template-autoresearch-ready-repo
 
 > **This file is the single source of agent instructions for every harness.**
-> `CLAUDE.md` and `.github/copilot-instructions.md` are **symlinks** to this
-> file — edit `AGENTS.md` only. Repo-scoped skills and plugins live in
-> `.agents/`, with each harness's own directory symlinked to it. See *Harness
-> Adapter* below.
+> `CLAUDE.md`, `GEMINI.md` and `.github/copilot-instructions.md` are
+> **symlinks** to it — edit `AGENTS.md` only. Repo-scoped skills live in
+> `.agents/`; see *Harness Adapter*.
 
 ## What This Is
 
-A template repo for **autonomous research** (karpathy/autoresearch style) built
-on the **template-agentic-ready-repo doctrine**: the same document funnel,
-harness adapter and PRD→SC→test→CI gates applied to the research loop
-(`program.md`/`train.py`/`prepare.py`, fixed-time budget, keep/discard).
+Autonomous-research template: one `program.md`, one agent-edited artifact, one
+immutable evaluator, fixed-time budget, keep/discard.
+→ `README.md`; `ADOPTING.md`
 
 ## Read First
 
 1. *Document Funnel* below — where any piece of writing may live.
-2. `PRD.md` — intent index → `docs/prd/` (wins on intent).
-3. `docs/README.md` — reality index → `docs/NN-slug.md` (wins on behaviour).
-4. `kb/index.md` — knowledge index. Three indexes, no overlap.
-5. `README.md` — quick start, services, commands, structure.
+2. `PRD.md` — intent index → `docs/prd/`; `docs/README.md` — reality index →
+`docs/NN-slug.md` (each wins in its own lane).
+3. `kb/index.md` (knowledge); `README.md` (quick start, commands, structure).
 
 ## Document Funnel (MANDATORY — every harness, every agent)
 
-Writing flows **one direction only**: each stage narrows what the stage above
-produced. Know your output's stage *before* writing; never skip one.
-
-```
-user prompt (desire + imagination, any harness)
-   │
-   ▼
-scratchpads/            playground, quick notes, memos, dumps   [gitignored, deletable]
-   │  what survives scrutiny and is a source document
-   ▼
-kb/raw/                 immutable source material               [add-only, never edit]
-   │  /llm-wiki ./kb/   (synthesis step — never hand-write kb/ layer-2 pages)
-   ▼
-kb/                     confirmed knowledge, fitted to repo purpose
-   │  grounds
-   ▼
-PRD.md + docs/prd/      intent — what we plan to build
-   │  compared against kb/ and against the codebase
-   ▼
-docs/gaps/              gap observations (kb ↔ prd, prd ↔ code)
-   │  drives change; change gets verified
-   ▼
-docs/<NN-topic>.md      empirical observation — what actually works / fails
-   │
-   ▼
-anything else           GitHub issue, or a comment on an existing issue
-```
-
+Writing flows **one direction only**: each stage narrows the one above it —
+know your output's stage *before* writing; never skip one. The picture is
+`README.md` § *Document Funnel*; the table below is normative.
 
 | # | Stage | Path | Contains | Mutability | Written with |
 |---|-------|------|----------|------------|--------------|
@@ -117,8 +89,8 @@ dirs when it is a stage; CI names the root. → `ADOPTING.md` step 6
 
 ## Harness Adapter
 
-Harness-neutral: written against **capabilities**, not one agent product — a
-harness supplies its own mechanism or does the capability manually.
+Harness-neutral: written against **capabilities**, not one product — a harness
+supplies its own mechanism or does the capability manually.
 
 | Capability | Hermes | Claude Code | Copilot / other | Generic fallback |
 |---|---|---|---|---|
@@ -135,25 +107,19 @@ harness supplies its own mechanism or does the capability manually.
 
 **Per-harness rows.** Harnesses not columned above:
 
-| Harness | Entry instruction file | Repo-scoped skills | Host-level skills | Sub-agents | Code graph | Plan scratch space | KB synthesis (stage 3) | Pipeline invocation |
-|---|---|---|---|---|---|---|---|---|
-| **opencode** | `AGENTS.md` (native) | `.agents/skills` honoured natively | `~/.config/opencode/skills/` or vendor in | — | MCP via `codegraph install`, or the CLI twins | `scratchpads/` | `llm-wiki` on `./kb/` | prompt the phases (no slash command) |
-| **DeepSeek / OpenAI-compatible** | read `AGENTS.md` manually | vendor into `.agents/skills/`, or inline `SKILL.md` | — | run the phase order inline | no MCP client — the codegraph CLI twins `codegraph explore\|…` | `scratchpads/` | `llm-wiki` by hand | prompt the phases |
-| **Codex CLI / Cursor / Gemini CLI / Aider** | `AGENTS.md` native (Gemini CLI: `GEMINI.md`) | `.agents/skills`, else README § *Skills* | — | — | — | `scratchpads/` | `llm-wiki` by hand | prompt the phases |
+| Harness | Entry instruction file | Host-level skills | Code graph | Pipeline invocation |
+|---|---|---|---|---|
+| **opencode, Codex CLI, Cursor, Gemini CLI, Aider, DeepSeek / OpenAI-compatible** | `AGENTS.md` (Gemini CLI: `GEMINI.md`; Aider: `--read`; DeepSeek: manual) | opencode `~/.config/opencode/skills/`; rest none → inline `SKILL.md` | MCP via `codegraph install`, else the CLI twins; no MCP client (DeepSeek) → `codegraph explore\|…` | prompt the phases (no slash command) |
 
-**Two symlink families, one canonical source.** Entry files all resolve to
-`AGENTS.md` (`CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md` →
-`../AGENTS.md`). Skill/plugin roots: `.agents/` canonical;
-`.claude/{skills,plugins,commands}` → `../.agents/*`. Adding a harness = those
-two symlinks plus a row above. `.agents/` pins `root-cause` (the gate's
-procedure); `.claude/agents/investigator.md` binds it for Claude Code (a
-read-only sub-agent returning cited evidence or "not found"); other harnesses
-run it inline.
+**Two symlink families, one canonical source:** entry files → `AGENTS.md`,
+skill/plugin roots → `.agents/`; a new harness is two symlinks plus a row
+above. `.agents/` pins `root-cause`, bound for Claude Code by
+`.claude/agents/investigator.md` (read-only) and run inline elsewhere.
+→ `ADOPTING.md` § *Step 1*, § *Step 4*
 
 ## Lifecycle — Zero to Deployment (coding-agent entry point)
 
-Every substantive request runs two stages in order; the coding agent MUST follow
-this sequence.
+Every substantive request runs both stages, in order.
 
 ### Development stage — idea → implemented
 
@@ -197,8 +163,8 @@ then git checkout main and pull here.
 lastly do full redeployment cycle from pull to serve.
 ```
 
-**UAT variant (opt-in)** — a repo with a `uat` branch + UAT stack replaces
-`sub4` with these; the contract becomes `sub1`–`sub5`:
+**UAT variant (opt-in)** — a `uat` branch + UAT stack replaces `sub4`; the
+contract becomes `sub1`–`sub5`:
 
 ```
 ## sub4 — merge to uat + redeploy
@@ -214,10 +180,9 @@ lastly do full redeployment cycle from pull to serve — the production stack.
 
 ### Running the pipeline without `/goal`
 
-`/goal` is **Hermes-only**; a harness without it prompts the same steps in order
-— the canonical cross-harness contract is the `D0`–`D4` / `sub1`–`sub4` (UAT:
-`sub1`–`sub5`) labels plus the phase table below, so **"go through sub1-4"** is
-valid everywhere.
+`/goal` is **Hermes-only**; without it a harness prompts the same steps in order
+— the canonical cross-harness contract is the `D0`–`D4` / `sub1`–`sub4` labels
+plus the phase table below; **"go through sub1-4"** is valid everywhere.
 
 | # | Phase | Do | Done when |
 |---|-------|----|-----------|
@@ -230,11 +195,8 @@ valid everywhere.
 Report each step's *Done when* before the next; a surfacing problem re-enters D1
 triage first.
 
-**Skill-to-phase mapping** (full table: `README.md` § *Skills*): stage-3
-knowledge `llm-wiki` on `./kb/`; PRD / triage / SCs / verification policy `pm`;
-codebase & resource investigation `karpathy-guidelines`; root-cause questions
-`root-cause`; empirical docs `coding-agents-docs-guideline`; delegation the
-harness's adapter mechanism; all coding `opencode-plan-build-orchestrator`.
+**Skill-to-phase mapping:** one row per phase in `README.md` § *Skills* (its
+phase → skill table).
 
 ---
 
@@ -255,12 +217,12 @@ rule 8): a missing tool never waives the gate.
 - **Every delegated coding task MUST include**
 `opencode-plan-build-orchestrator` + `karpathy-guidelines` in the subagent's
 goal context; the parent never writes repo-tracked files (docs excepted);
-without a delegation mechanism it still reports plan → build → verify
-separately.
-- **No `shell=True`**; **no hardcoded secrets**; **no `requests` without
-`timeout=N`**; **never log or commit a credential**; **webhook signatures are
-verified before the payload is read**; `set -euo pipefail` and `$()` in bash;
-**Docker images pin tags**. → `docs/02-autoresearch-contract.md`
+without a delegation mechanism it reports plan → build → verify separately.
+- **Banned:** hardcoded or logged credentials; an unverified webhook payload;
+unpinned Docker image tags; `eval`/`exec` on dynamic input. Code constraints
+(`shell=True`, `requests` timeouts, bare `except`) are SC13a:
+`docs/prd/16-quality-controls.md`. Bash: `set -euo pipefail`, `$()`.
+→ `docs/02-autoresearch-contract.md`
 
 ### 4. Verification
 
@@ -270,7 +232,8 @@ After a change: `bash tests/run.sh`; `python3 scripts/audit_pyramid.py`
 `git diff --cached | grep -iE '(api_key|secret|token|password)' || echo Clean`.
 → `README.md`
 
-Machine gates: `audit-chars.py` (80 cols, strict), `audit-size.py --max-kb 60`.
+Prose gates (opt-out: `PROSE_GATES_ENABLED=false`): `audit-chars.py` (80
+cols), `audit-size.py` (40 KB).
 
 ### 5. PRD → Test → CI Pattern
 
@@ -288,6 +251,7 @@ invocation; multi-`-j` silently drops all but the last (act 0.2.89, verified
 2026-10-16). **Never run `act push` unqualified, or `-j e2e`, on a host that
 also serves this compose project**: the E2E job's `docker compose up -d --build`
 **replaces the running containers**; run E2E off the deployment.
+Command list: `README.md` § *Quick Start*.
 
 ### 7. Output-Medium Escalation
 
@@ -308,30 +272,16 @@ scripts. Crons and prompts render from commands. →
 
 ## Repository Structure
 
-Canonical tree in `README.md` § *Repository Structure*. `.agents/` is canonical
-(`.claude -> .agents`); the entry files symlink here; a new tracked root is a
-five-file edit (rule 11).
-
-## Development Commands
-
-```bash
-git config core.symlinks true   # once per clone — entry points are symlinks
-bash scripts/verify-clone.sh    # read-only clone health check
-bash tests/run.sh --with-e2e    # unit + integration + container tiers
-act push -j unit                # one -j per invocation (see § 6)
-```
-
-Pre-PR local CI has ONE home: § 6. → `README.md`
+Canonical tree: `README.md` § *Repository Structure*; `.agents/` is canonical,
+and a new tracked root is a five-file edit (rule 11).
 
 ## Security
 
 - **Never commit `.env`, API keys or JWT secrets** — only `.example` shapes are
-tracked → `.credentials/README.md`.
-- **Credential homes:** `.env` = injected at deploy time (the default);
-`.credentials/` = an operator-placed key file — record the home and the
-variable/file NAME, never the value (rule 9).
-- **Never paste a live value into `kb/` or `docs/`** — `kb/raw/` is add-only, so
-a leak is unfixable by edit.
+tracked. Homes: `.env` (injected at deploy), `.credentials/` (operator key
+file). Record the home and the NAME, never the value, and never paste one into
+`kb/` or `docs/` (`kb/raw/` is add-only, so a leak is unfixable).
+→ `.credentials/README.md` § *Rules*; `SECURITY.md`; rule 9.
 - **Every inbound webhook is signature-verified before its payload is read** —
 unsigned or unknown senders are rejected; CI's `secret-scan` enforces it.
 
@@ -346,17 +296,12 @@ twins `codegraph explore|node|callers|callees|impact|query|affected`. Install �
 `codegraph install` → `codegraph init`; scripted runs set `DO_NOT_TRACK=1`. →
 `docs/prd/07-codegraph-adoption.md`
 
-### graphify (optional)
-
-Non-code knowledge graph (docs, SQL, configs, PDFs):
-`graphify query|path|explain`. → `kb/comparisons/codegraph-vs-graphify.md`
+Optional non-code knowledge graph (docs, SQL, configs, PDFs):
+`graphify query|path|explain` → `kb/comparisons/codegraph-vs-graphify.md`
 
 ## pr-agent
 
-[PR-Agent](https://github.com/The-PR-Agent/pr-agent) is the **optional, dormant
-AI PR reviewer** (MIT, donated by Qodo) — `/review` `/improve` `/describe`
-`/ask` on PRs, only after explicit opt-in: repo variable
-`PR_AGENT_ENABLED=true` + secret `OPENAI_API_KEY`; endpoint and model on the
-conventional `OPENAI_BASE_URL` / `OPENAI_DEFAULT_MODEL` names. Local: same names
-in `.env` + `pip install "pr-agent[github]"`. →
-`docs/prd/18-pr-agent-adoption.md`
+[PR-Agent](https://github.com/The-PR-Agent/pr-agent) — optional, dormant AI PR
+reviewer (MIT, Qodo): `/review` `/describe` `/ask`, opt-in only, via
+`PR_AGENT_ENABLED=true` + `OPENAI_API_KEY`; endpoint and model on
+`OPENAI_BASE_URL` / `OPENAI_DEFAULT_MODEL`. → `docs/prd/18-pr-agent-adoption.md`

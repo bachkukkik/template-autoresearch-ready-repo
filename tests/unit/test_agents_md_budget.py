@@ -1,4 +1,6 @@
-"""Unit tier — the repo's own context budget for AGENTS.md. IDs: AC-CTX-001..004.
+"""Unit tier — the repo's own context budget for AGENTS.md.
+
+IDs: AC-CTX-001..004, AC-SWP-070.
 
 Hermetic: file reads and the stdlib only — no subprocess, no service import, no
 transport. The subject is a tracked document, not the example service.
@@ -15,7 +17,8 @@ every harness on its support list.
 Three budget guards, in escalating order: AC-CTX-001 the flat-floor budget, AC-CTX-002 the
 host-pinned budget override, AC-CTX-003 the headroom floor that fails accretion LOUDLY
 before the budget is ever reached. AC-CTX-004 pins the harness entry-point symlinks to the
-same file the budget is measured on, so a trim cannot fork the doctrine.
+same file the budget is measured on, so a trim cannot fork the doctrine. AC-SWP-070 holds
+the launchpad target above that floor (PRD 33 SC-swp-11).
 """
 import os
 from pathlib import Path
@@ -50,6 +53,13 @@ CAP_ENV_VAR = "AGENTS_MD_CAP_CHARS"
 # the budget — by then the middle of the file is gone. Demand a margin, so accretion fails
 # the tier while the file still fits; ~500 chars is roughly 15 lines of prose.
 HEADROOM_FLOOR_CHARS = 500
+
+# AC-SWP-070: the launchpad target, ABOVE the AC-CTX-003 floor. The floor fails only when
+# the file is one appended rule away from re-crossing the cap; #75's compression bought
+# room that nothing then guards, so the next accretion could spend the whole win back
+# down to 500 in silence. 3,000 chars is the headroom that trim was measured against
+# (PRD 33 SC-swp-11); the 500-char floor stays AC-CTX-003 — it is the limit, not the goal.
+LAUNCHPAD_HEADROOM_CHARS = 3_000
 
 # The instruction-file symlinks every harness reads instead of a forked copy. The
 # remaining harness entry points (.claude/skills, .claude/plugins) point at the skill
@@ -160,6 +170,37 @@ def test_agents_md_keeps_headroom_floor():
         "(docs/09-agents-md-context-budget.md, *What Fails*: 'headroom is thin'). Remedy: do "
         "not append — collapse the new rule to one line + a pointer to where its detail "
         "already lives, per docs/09 *Resolution*."
+    )
+
+
+def test_agents_md_keeps_launchpad_headroom():
+    """AC-SWP-070: AGENTS.md keeps >= 3,000 chars of headroom (PRD 33 SC-swp-11).
+
+    The 500-char floor stays AC-CTX-003: it is the line below which the file is
+    one appended rule away from a mid-file truncation. 3,000 is the launchpad
+    target — the room #75's compression-with-pointers trim bought by delegating
+    detail to pointers while keeping every funnel rule, Lifecycle label and
+    Standing Order heading. Without this guard that win has no keeper and the
+    next accretion spends it back down to the floor in silence. The cap comes
+    from `_effective_budget()`, so a host-pinned LOWER cap is honoured: the
+    target tightens with the cap instead of passing against a limit nobody
+    applies.
+    """
+    cap = _effective_budget()
+    text = AGENTS_MD.read_text(encoding="utf-8")
+    n_chars = len(text)
+    headroom = cap - n_chars
+    assert headroom >= LAUNCHPAD_HEADROOM_CHARS, (
+        f"AGENTS.md leaves only {headroom} chars of headroom under the effective "
+        f"{cap}-char budget ({n_chars} chars used); the launchpad target is "
+        f"{LAUNCHPAD_HEADROOM_CHARS} chars (PRD 33 SC-swp-11, #75). The file still "
+        "fits and AC-CTX-003's 500-char floor still passes, so nothing is truncated "
+        "today — what this catches is the compression's profit being spent: detail "
+        "re-appended as prose rather than pointed at re-crosses the cap, and an "
+        "overshooting file loses its MIDDLE (head 70% + tail 20% survive). Remedy: "
+        "collapse the new rule to one line + a pointer to where its detail already "
+        "lives (docs/09-agents-md-context-budget.md, *Resolution*), or re-run #75's "
+        "trim."
     )
 
 

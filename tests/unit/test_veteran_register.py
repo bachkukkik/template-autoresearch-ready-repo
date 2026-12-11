@@ -39,6 +39,14 @@ LAYER_RULE = "configured downstream, never forked"
 RESERVED_FROM = 50
 RESERVATION = "from `50`"
 RESERVED_BAND = "`01`–`49` are reserved"
+# The template's own PRDs, by number — the set AC-VET-010 checks. Not "every
+# PRD file on disk": an adopter numbers its own PRDs from `50` (ADOPTING.md
+# § *Layer model*), so a `50-*.md` in an inherited checkout is the adopter's
+# and none of this check's business (#69). A new template PRD is one entry
+# here; a template PRD renumbered is a finding, because the band is the
+# contract a later sync relies on.
+TEMPLATE_PRD_NUMBERS = (1, 2, 3, 4, 5, 6, 7, 8, 11, 13, 14, 15, 16, 17, 18,
+                        20, 21, 22, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33)
 
 
 # --- table parsing ---------------------------------------------------------
@@ -275,12 +283,17 @@ def prd_numbers(prd_dir=PRD_DIR):
                   Path(prd_dir).glob("[0-9][0-9]-*.md"))
 
 
-def check_numbering_policy(text, prd_dir=PRD_DIR):
+def check_numbering_policy(text, prd_dir=PRD_DIR, own=TEMPLATE_PRD_NUMBERS):
     """Findings for the adopter numbering reservation (AC-VET-010).
 
     `ADOPTING.md` must reserve `01`-`49` for the template's own core and
-    instruments, tell an adopter to number its own PRDs, records and gaps
-    from `50`, and no PRD this template ships may sit at or above it.
+    instruments and tell an adopter to number its own PRDs, records and gaps
+    from `50`. The check then binds the *template's* numbers (`own`), never
+    every file on disk: a declared number at or above `50` is the template
+    squatting the adopter band, a declared number missing from the band was
+    renumbered up or dropped, and a file inside the band that the template
+    does not own is an adopter numbering inside the reservation. An
+    adopter's own files at or above `50` are never findings (#69).
     """
     findings = []
     flat = " ".join(text.split())
@@ -293,11 +306,25 @@ def check_numbering_policy(text, prd_dir=PRD_DIR):
             "ADOPTING.md does not reserve `01`-`49` for the core "
             "and instruments"
         )
-    over = [n for n in prd_numbers(prd_dir) if n >= RESERVED_FROM]
+    on_disk = prd_numbers(prd_dir)
+    band = [n for n in on_disk if n < RESERVED_FROM]
+    over = [n for n in own if n >= RESERVED_FROM]
     if over:
         findings.append(
-            f"PRD number(s) at or above {RESERVED_FROM}: "
+            f"template-owned PRD number(s) at or above {RESERVED_FROM}: "
             f"{[f'{n:02d}' for n in over]}"
+        )
+    missing = [n for n in own if n < RESERVED_FROM and n not in band]
+    if missing:
+        findings.append(
+            f"template PRD number(s) no longer on disk below "
+            f"{RESERVED_FROM}: {[f'{n:02d}' for n in missing]}"
+        )
+    squat = [n for n in band if n not in own]
+    if squat:
+        findings.append(
+            f"PRD number(s) inside the reserved band the template does not "
+            f"own: {[f'{n:02d}' for n in squat]}"
         )
     return findings
 
@@ -454,7 +481,8 @@ def test_layer_model_check_requires_three_layers():
 
 def test_adopter_numbers_start_at_fifty():
     """AC-VET-010: `ADOPTING.md` reserves `01`-`49` and tells an adopter to
-    number its own artifacts from `50`; no shipped PRD sits at or above it."""
+    number its own artifacts from `50`; the template's own PRDs all sit
+    inside the band, and nothing in the band is unaccounted for."""
     numbers = prd_numbers()
     assert len(numbers) >= 20, f"only {len(numbers)} PRD(s) parsed"
     findings = check_numbering_policy(ADOPTING.read_text(encoding="utf-8"))
@@ -463,13 +491,13 @@ def test_adopter_numbers_start_at_fifty():
 
 def test_numbering_check_reports_a_collision(tmp_path):
     """AC-VET-010: negative control — prose without the reservation, prose
-    that states only the start and not the reserved band, and a PRD
-    numbered `50` in the set, are each reported."""
+    that states only the start and not the reserved band, and a
+    template-owned number shipped at `50`, are each reported."""
     silent = check_numbering_policy("## Layer model\n", prd_dir=tmp_path)
     assert any("does not state" in finding for finding in silent), silent
     half = check_numbering_policy(f"start at {RESERVATION}", prd_dir=tmp_path)
     assert any("`01`-`49`" in finding for finding in half), half
     (tmp_path / "50-game.md").write_text("# game\n", encoding="utf-8")
     collided = check_numbering_policy(f"start at {RESERVATION}",
-                                      prd_dir=tmp_path)
+                                      prd_dir=tmp_path, own=(50,))
     assert any("50" in finding for finding in collided), collided

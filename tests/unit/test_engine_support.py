@@ -223,6 +223,31 @@ def run_engine(*args, cwd=ROOT, timeout=180):
     )
 
 
+def commit_count(repo):
+    """How many commits HEAD carries — the loop's keep/discard witness."""
+    return int(git(repo, "rev-list", "--count", "HEAD").stdout.strip())
+
+
+def _capture_prompts(monkeypatch):
+    """Record every prompt handed to the adapter, in iteration order.
+
+    ``spy`` wraps the real ``Adapter.run`` rather than replacing it, so the
+    iteration still happens and the recorded prompt is the one the engine
+    built. Shared by the two loop modules, which both assert on prompt tails.
+    """
+    from autoresearch import adapters as adapters_mod
+
+    prompts = []
+    original = adapters_mod.Adapter.run
+
+    def spy(self, prompt, repo_path, timeout, iteration=1, state=None):
+        prompts.append(prompt)
+        return original(self, prompt, repo_path, timeout, iteration=iteration, state=state)
+
+    monkeypatch.setattr(adapters_mod.Adapter, "run", spy)
+    return prompts
+
+
 # ─── event builders for replay tests ─────────────────────────────────────────
 
 

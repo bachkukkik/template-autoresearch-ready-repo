@@ -100,7 +100,6 @@ against the archive's history before using it:
 
 | # | Gap | Layers | Status | Opened |
 |---|-----|--------|--------|--------|
-| 27 | [The 20 KB file-size cap cannot hold in this repo](27-file-size-cap-cannot-hold.md) | prd ↔ code | open | 2026-11-16 | convergence path: shrink the 22 measured files in waves (W1–W4), then drop `--max-kb 60` from the `Machine gates` step and `ADOPTED_KB` from `tests/unit/test_audit_size.py`; the gap closes when PRD 27's default is the gate — see [docs/27](../27-file-size-audit.md) |
 | 28 | [Seven veteran rules are declared, not enforced](28-veteran-rules-unenforced.md) | prd ↔ code | open | 2026-11-26 | one row at a time: a capability lands, its PRD moves the register row from `declared:` to `test:`, and its line goes; VD-09 closed that way, so the cheapest candidates are VD-18 then VD-19 (one settlement, twice), then VD-06 — see [PRD 28](../prd/28-veteran-layer.md) |
 
 Resolved gaps leave this directory: their files move to the local, untracked
@@ -108,6 +107,12 @@ Resolved gaps leave this directory: their files move to the local, untracked
 index of closed gaps — each names its file and the PR/commit that resolved it,
 and each `NN` stays retired (rule 6):
 
+- **Archived 2026-12-11** — `27-file-size-cap-cannot-hold.md`: PRD 33
+SC-swp-10 set one 40 KB policy (the script default, no CI flag) and split the
+five files over it; the frozen contract examples are measured, not exempt —
+their largest file is under the cap — and 20 KB was not adopted (it would split
+load-bearing engine modules for a gate the real-world instance deleted). Moved
+to the untracked `_archive/`, path preserved.
 - **Archived 2026-12-11** — resolutions landed with PRD 32 (launchpad
 realignment), files moved to the untracked `_archive/`:
 `32-replay-trusts-recorded-margin.md`, `32-kb-misquotes-upstream.md`,

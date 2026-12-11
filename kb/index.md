@@ -121,6 +121,7 @@
 | CS-style arena — economy, settlement, sealed captains, five-round VOD (code capture, arena.py) | [raw/articles/2026-11-27-cs-arena-rules-capture.md](raw/articles/2026-11-27-cs-arena-rules-capture.md) | 2026-11-27 |
 | Upstream re-check — frozen at `228791fb499a`, the two loop misquotes, `agenthub`, #651 noise, two curated lists | [raw/articles/2026-12-11-autoresearch-upstream-recheck.md](raw/articles/2026-12-11-autoresearch-upstream-recheck.md) | 2026-12-11 |
 | Downstream arena + tribunal harvest — roles, record shapes, lifecycle, chain invariants, 18 lessons, honest limits | [raw/articles/2026-12-11-downstream-arena-tribunal-harvest.md](raw/articles/2026-12-11-downstream-arena-tribunal-harvest.md) | 2026-12-11 |
+| AGENTS.md compression — 19,494 → 16,848 chars, region moves, the `### graphify` heading retired | [raw/articles/2026-12-11-agents-md-compression.md](raw/articles/2026-12-11-agents-md-compression.md) | 2026-12-11 |
 
 ## Stats
 
@@ -128,6 +129,6 @@
 - Entities: 7
 - Comparisons: 8
 - Queries: 0
-- Raw sources: 35
+- Raw sources: 36
 - Archived: 4
 - Total: 56

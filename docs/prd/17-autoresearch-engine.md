@@ -150,7 +150,8 @@ keep the agent never got to report is banked with `salvaged: true` and its
 `salvaged` — that marker claims a measurement recovered *and banked*, and only
 a keep banks one; a scope or protected-file breach keeps its own outcome name
 (the death does not launder it). A live keep carries no salvage marker.
-_Verify:_ `tests/unit/test_engine_loop.py` (AC-ENG-082..082e).
+_Verify:_ `tests/unit/test_engine_loop.py`,
+`tests/unit/test_engine_loop_resume.py` (AC-ENG-082..082e).
 - **SC13 — The wall funds a whole iteration or starts none.** The wall check
 reserves the iteration's own cost —
 `agent_timeout + guard_timeout + repeats × verify_timeout` (3300 s at the
@@ -163,8 +164,8 @@ the smallest usable wall) rather than measuring a baseline and exiting 0
 having done nothing; the shipped `/ar-run` default of 3600 s funds one
 iteration under the default timeouts. `--max-wall 0` stays unlimited. Known
 limit: the engine handles `SIGINT` only; an outer `SIGTERM` cannot be salvaged
-— the reservation is the defence. _Verify:_ `tests/unit/test_engine_loop.py`
-(AC-ENG-083..083d).
+— the reservation is the defence. _Verify:_ `tests/unit/test_engine_loop.py`,
+`tests/unit/test_engine_loop_resume.py` (AC-ENG-083..083d).
 
 ## Test Mapping
 

@@ -116,6 +116,35 @@ def hash_file(path: os.PathLike | str) -> str:
     return digest.hexdigest()
 
 
+def program_digest(cfg: "RunConfig") -> Optional[str]:
+    """The program a run is attributed to: the file's digest, else the text's.
+
+    ``program_path`` is what ``init`` resolved, so it is tried first. A relative
+    path is read under the run's ``repo`` — never the process cwd, which a
+    scheduler may set anywhere — and when it is missing there the inline text
+    is hashed: a repo moved since ``init``, or a program file deleted after
+    ``init``, still carries the text in ``run.json``, and that text is what the
+    run follows, so hashing it is the honest fallback rather than a missing
+    attribution.
+
+    ``None`` when the run named no program: absent, never a digest of nothing,
+    which would claim a program the run never had.
+    """
+    if cfg.program_path:
+        path = Path(cfg.program_path)
+        if not path.is_absolute():
+            path = Path(cfg.repo) / path
+        try:
+            return hash_file(path)
+        except OSError:
+            # Fall through to the inline copy: the file is gone, the program
+            # the run followed is not.
+            pass
+    if cfg.program:
+        return hashlib.sha256(cfg.program.encode("utf-8")).hexdigest()
+    return None
+
+
 def margin_quantile_name(value) -> str:
     """The margin multiplier a run.json names, ``z`` when it names none.
 

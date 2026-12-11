@@ -137,8 +137,10 @@ Hermes-only mechanism `AGENTS.md` names must sit in a context that also
 documents its non-Hermes fallback, and a missing mechanism must never waive a
 skill gate (the inline-`SKILL.md` escape). _Verify:_
 `tests/unit/test_harness_neutrality.py` (AC-HRN-001..007 — the two catalog
-tables and their negative controls; AC-HRN-008..014 — fallback completeness
-and the skill-gate escape).
+tables and their negative controls),
+`tests/unit/test_harness_neutrality_fallbacks.py` and
+`tests/unit/test_harness_neutrality_skills.py` (AC-HRN-008..014 — fallback
+completeness and the skill-gate escape).
 
 - **SC8** — **A fresh clone can be proven healthy in one command.**
 `bash scripts/verify-clone.sh` is read-only (no files, no git index, no git

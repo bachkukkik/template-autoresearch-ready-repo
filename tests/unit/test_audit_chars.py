@@ -22,6 +22,12 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "audit-chars.py"
 TEST_FILE = REPO_ROOT / "tests" / "unit" / "test_audit_chars.py"
 
+#: The prose opt-out (PRD 33 SC-swp-9). This file's corpus-wide assertion is
+#: the only one that skips when the repository variable is 'false'; every
+#: synthetic assertion below still runs, because the audit logic is not the
+#: policy an adopter is mid-reflow on.
+PROSE_GATES_OFF = os.environ.get("PROSE_GATES_ENABLED") == "false"
+
 
 def _load_audit_chars():
     """Load scripts/audit-chars.py by path (it is a CLI, not a package)."""
@@ -49,6 +55,10 @@ def _over_count(out):
 chars = _load_audit_chars()
 
 
+@pytest.mark.skipif(
+    PROSE_GATES_OFF,
+    reason="PROSE_GATES_ENABLED=false opts out of the corpus-wide prose gate",
+)
 def test_chars_holds_on_real_repo(capsys):
     """AC-CHARS-001: the real defaults are clean and the cap is enforced.
 

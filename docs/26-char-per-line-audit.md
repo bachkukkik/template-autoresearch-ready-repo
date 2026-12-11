@@ -127,7 +127,7 @@ OK: every measured line is within 80 chars (462 lines)
 - The `unbreakable` exemption is narrow and pinned in both directions by
   `AC-CHARS-006`: a line carrying a token wider than the cap passes and is
   counted apart, while a 120-character line of ordinary short words still fails.
-- The gate enforces rather than advises: the `unit` job's `Machine gates` step
+- The gate enforces rather than advises: the `unit` job's `Prose gates` step
   runs the script directly, so a violation fails the job without waiting on
   pytest, and `--advisory` appears nowhere in CI.
 - The audit holds its own rule — `scripts/audit-chars.py` and its test module
@@ -174,7 +174,7 @@ OK: every measured line is within 80 chars (462 lines)
   `python3 scripts/audit-chars.py scripts/gen-env.py` — and keep the default
   scope on prose, which is what the cap exists for.
 - **The advisory path:** keep `--advisory` for adoption passes only. The
-  `Machine gates` step runs the script bare, so a local advisory run is never
+  `Prose gates` step runs the script bare, so a local advisory run is never
   the gate; a reflow pass drops the flag and re-runs strict before it commits.
 
 ## Verdict

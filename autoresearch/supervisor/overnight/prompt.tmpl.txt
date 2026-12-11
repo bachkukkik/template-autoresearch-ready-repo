@@ -1,6 +1,6 @@
 Autoresearch — overnight run.
-Repo (the measured checkout; this session was opened here): ${repo}
-Engine (one CLI for every operation): ${engine}
+Repo (${repo_role}): ${repo}
+${target_line}Engine (one CLI for every operation): ${engine}
 Target profile: ${target_profile}
 State directory (the run's ledger and records): ${state_dir}
 
@@ -12,10 +12,10 @@ does not replay — so never retry a 2 or a 3 without fixing what it names.
 - `${engine} doctor` — the harness binaries the engine can see. Run it first; quote it if one is missing.
 - `${engine} objective validate` — every problem in the tracked objective record, in one pass, before anything runs.
 - `${engine} objective resolve --leg <name>` — the init arguments one priced leg implies.
-- `${engine} init --repo . --objective autoresearch/objective/registry.json --objective-leg <name> --scope <path> --state-dir ${state_dir}` — initialise the run from that leg. `--scope` is repeatable and required.
-- `${engine} run --repo . --agent <adapter> --max-iterations ${max_iterations} --max-wall ${max_wall_seconds} --state-dir ${state_dir}` — the keep/discard loop (`--max-wall` takes **seconds**; ${max_wall_seconds} s is the config's ${max_wall_minutes} minutes × 60). Test the argv with `--dry-run` before the real one.
-- `${engine} status --repo . --state-dir ${state_dir}` — replay-validate the ledger and summarise the run. A red ledger stops the session.
-- `${engine} report --repo . --record --state-dir ${state_dir}`, then `${engine} report --check --state-dir ${state_dir}` — write the close record, then prove it re-renders byte for byte.
+- `${engine} init --repo ${repo_arg} --objective autoresearch/objective/registry.json --objective-leg <name> --scope <path> --state-dir ${state_dir}` — initialise the run from that leg. `--scope` is repeatable and required.
+- `${engine} run --repo ${repo_arg} --agent <adapter> --max-iterations ${max_iterations} --max-wall ${max_wall_seconds} --state-dir ${state_dir}` — the keep/discard loop (`--max-wall` takes **seconds**; ${max_wall_seconds} s is the config's ${max_wall_minutes} minutes × 60). Test the argv with `--dry-run` before the real one.
+- `${engine} status --repo ${repo_arg} --state-dir ${state_dir}` — replay-validate the ledger and summarise the run. A red ledger stops the session.
+- `${engine} report --repo ${repo_arg} --record --state-dir ${state_dir}`, then `${engine} report --check --state-dir ${state_dir}` — write the close record, then prove it re-renders byte for byte.
 - `${engine} profile <name> --repo <path>` — one declared target profile as a dry plan; it never initialises a run.
 
 A command that is not in this list is not a command: add it to the engine with a test,

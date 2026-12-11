@@ -160,22 +160,31 @@ skips, not reds. CI gates on it only when the repository variable
 `SERVICE_ENABLED=true` is set (Settings → Variables) — this repo sets it, a
 fresh adopter's starts off. Runbook: `autoresearch/service/README.md`.
 
-### Machine gates
+### Gates — pyramid, then prose
 
 ```bash
-python3 scripts/audit_pyramid.py          # 3 deterministic foundations
-python3 scripts/audit-chars.py            # 80 columns, strict
-python3 scripts/audit-size.py --max-kb 60 # per-file byte cap
+python3 scripts/audit_pyramid.py   # 3 deterministic foundations
+python3 scripts/audit-chars.py     # 80 columns, strict
+python3 scripts/audit-size.py      # 40 KB per file — the script default
 ```
+
+CI runs the same three as two steps: `Pyramid gate` (always) and `Prose gates`
+(both prose audits), so a wrap-able line or an over-cap file fails the job
+without waiting on pytest.
 
 `audit-chars.py` measures prose in `docs/`, `README.md` and `AGENTS.md`, and
 exits 1 on any line over 80 characters; `--advisory` prints the same report and
 exits 0 — a staged-adoption aid, never a CI setting.
 
-`audit-size.py` caps each tracked file in bytes: upstream's 20 KB suits its 91
-files, this repo has 423, so the gate runs at 60 KB. Three classes are exempt by
-policy, not size — `kb/raw/` (append-or-archive), `kb/log.md` (append-only) and
-`autoresearch/uv.lock` (generated). → `docs/prd/27-file-size-audit.md`
+`audit-size.py` caps each tracked file at 40 KB (40,960 bytes) — the script's
+default, which CI runs with no flag. Three classes are exempt by policy, not
+size — `kb/raw/` (append-or-archive), `kb/log.md` (append-only) and
+`autoresearch/uv.lock` (generated); the frozen contract examples are measured,
+since their largest file is under the cap. → `docs/prd/27-file-size-audit.md`
+
+Both prose audits are opt-out: set the repository variable
+`PROSE_GATES_ENABLED=false` (Settings → Variables) and CI skips them while the
+pyramid gate and every synthetic audit test still run.
 
 ## Repo Commands — one catalog, one way in
 
@@ -437,8 +446,9 @@ declaration per command, catalog and `--help` generated (`AC-CMD-*`)
 (engine + contract + service), REST/MCP re-founded on the engine (`AC-SVC-*`)
 - [x] PRD 26 Char-Per-Line Audit — `scripts/audit-chars.py`: the strict
 80-column gate with its shrink-only unbreakable ratchet (`AC-CHARS-001..006`)
-- [x] PRD 27 File-Size Audit — `scripts/audit-size.py`, `--max-kb 60` in CI and
-`EXEMPT_PATHS` for the three unshrinkable classes (`AC-SIZE-001..006`)
+- [x] PRD 27 File-Size Audit — `scripts/audit-size.py`: the 40 KB default, run
+in CI with no flag, and `EXEMPT_PATHS` for the three unshrinkable classes
+(`AC-SIZE-001..006`)
 - [x] PRD 28 Veteran Layer — the 20-row register in `docs/prd/28-veteran-layer.md`
 and the *Layer model* in `ADOPTING.md` (`AC-VET-*`)
 - [x] PRD 29 Hypothesis-Driven Trial — opt-in `--hypotheses` and

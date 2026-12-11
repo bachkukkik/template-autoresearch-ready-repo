@@ -280,6 +280,41 @@ four `subN` blocks plus the opt-in UAT variant in order, and that each
 shared-footer line appears **once**. A rename, a reordered stage or a
 re-duplicated footer fails the tier.
 
+### Round 5 — the compression-with-pointers trim (2026-12-11, #75)
+
+#75 asked for the one thing the tripwire cannot see: **headroom**. A 506-char
+margin passes `AC-CTX-003` and funds nothing — the next Standing Order spends
+it. Round 5 re-cut the same doctrine to more than 3,000 chars of room with one
+method applied uniformly: **compress-with-a-pointer** — a rule keeps its
+binding sentence, loses its explanation, and gains the path that already holds
+the explanation.
+
+| Region | Change | chars |
+|---|---|---|
+| Document Funnel | the 24-line ASCII funnel replaced by one sentence + `README.md` § *Document Funnel*; the stage table and all eleven funnel rules kept outright | −787 |
+| Harness Adapter | the three non-Hermes per-harness rows collapsed to one row; the *Repo-scoped skills* / *Sub-agents* / *Plan scratch space* columns folded into the fallback column; the two-symlink-family paragraph tightened | −672 |
+| Development Commands | the heading and its four-command fence dropped; § 6 already owns the pre-PR command and `README.md` § *Quick Start* the rest | −365 |
+| UAT `sub5` block | stated once, every clause kept | −308 |
+| `## pr-agent` | dormant + opt-in variable stated; install and options → PRD 18 | −158 |
+| `## What This Is` | the doctrine restated in one line, with `README.md` / `ADOPTING.md` pointers | −136 |
+| Standing Orders | the only region that **grew**: §2–3's banned list and §6's command pointer sharpened | +91 |
+| **net** | 19,494 → 16,848 chars; 362 → 307 lines | **−2,646** |
+
+Nothing load-bearing was dropped: the eleven funnel rules, the D0–D4 and
+`sub1`–`sub5` labels, the eight Standing Order headings, the `/goal` phase
+contract and every hard constraint (`shell=True`, request timeouts, secret
+homes, webhook-signature-before-payload) survive, in place or as a pointer
+whose target was read. The proof that each removed fact has a published home is
+a **12-row table in #75's PR body** (removed fact → its home → the guard that
+still reads it). It is deliberately not reproduced here: it is a review
+artefact for that PR, not a durable claim about this repo.
+
+`tests/unit/test_agents_md_budget.py` gains **AC-SWP-070** (PRD 33 SC-swp-11):
+`AGENTS.md` keeps ≥ 3,000 chars of headroom under the effective budget, read
+through the module's own `_effective_budget()` so a host pin below 20,000
+tightens the target instead of passing against a cap nobody applies. The
+500-char floor stays `AC-CTX-003` — it is the limit, not the goal.
+
 ## Verification
 
 Run from the repo root, 2026-09-21.
@@ -405,6 +440,35 @@ guard's 17 tests (AC-HRN-001..017) green with the recomputed `AC-HRN-011` line
 list; the full unit tier green under **pytest 9.1.1** (190 tests);
 `verify-clone.sh` reports 5 harness entry-point symlinks.
 
+Round 5 (2026-12-11) re-verified after the compression-with-pointers trim:
+
+```bash
+python3 -c "t=open('AGENTS.md',encoding='utf-8').read(); print(len(t), len(t.encode()), len(t.splitlines()))"
+# -> 16848 17086 307
+python3 -m pytest tests/unit/test_agents_md_budget.py -q
+# -> 5 passed
+AGENTS_MD_CAP_CHARS=17000 python3 -m pytest tests/unit/test_agents_md_budget.py -q -k launchpad
+# -> 1 failed: "leaves only 152 chars of headroom under the effective 17000-char
+#    budget" — the guard fires on a host pin as well as on accretion
+python3 -m pytest $(grep -rln 'AGENTS' tests/unit tests/integration) -q
+# -> 109 passed   (18 files that read AGENTS.md; only the /goal pin moved)
+python3 -m pytest tests/unit -q
+# -> 884 collected, 883 passed; the one red is test_markdown_links resolving
+#    PRD 33's stage-6 records before they were written — not this trim
+python3 scripts/audit-chars.py
+# -> OK: every measured line is within 80 chars (7808 lines)
+bash scripts/verify-clone.sh
+# -> RESULT: PASSED — 33 check(s) passed
+```
+
+Expected (round 5): 16,848 characters and 17,086 bytes over 307 lines — 3,152
+characters of headroom (15.8%), 6.3× the `AC-CTX-003` floor and the launchpad
+target `AC-SWP-070` now holds; five budget guards green, the launchpad guard red
+at a pinned 17,000-char cap; the harness guard's `/goal` list recomputed to the
+five current lines without relaxing it; every file that reads `AGENTS.md` green
+and the 883 green unit tests unchanged, the single red being PRD 33's stage-6
+links written before their records; the 80-column audit clean.
+
 ## What Works
 
 - `AGENTS.md` is under the budget in both readings — 19,482 chars / 19,774 bytes
@@ -443,6 +507,15 @@ surplus (−11 net chars) taken from the mapping table, `## codegraph` and
 cosmetic Harness Adapter prose, never from a rule, binding or token (round 4,
 2026-10-16)
 
+- Round 5 (2026-12-11) bought the margin the floor cannot: **16,848 chars /
+  17,086 bytes over 307 lines, 3,152 chars (15.8%) of headroom** — 6.3× the
+  500-char floor — by compressing every region to one binding sentence plus a
+  pointer to the home that already carries the detail (the ASCII funnel →
+  `README.md` § *Document Funnel*; the per-harness rows → one row; the
+  dev-command fence → § 6 + `README.md` § *Quick Start*), with the 12-row home
+  proof kept in #75's PR body. `AC-SWP-070` now fails the tier when headroom
+  drops under 3,000, so the win has a keeper
+
 ## What Fails
 
 - **Byte-exact preservation was impossible in this repo.** The four protected
@@ -472,7 +545,10 @@ carries 115 non-ASCII characters and the two readings differ by 224. A char
 check that reads a bare `wc -m` is really a byte check.
 - **Headroom is thin — 518 chars (2.6% of the budget).** That is roughly 15
 lines of prose. A few appended Standing Orders re-cross the budget; the
-tripwire reports that, it does not prevent it.
+tripwire reports that, it does not prevent it. Round 5 (2026-12-11) raised it
+to 3,152 chars (15.8%) and `AC-SWP-070` fails the tier under 3,000, so the
+margin now has a keeper — the accretion rate that filled the first margin is
+unchanged.
 
 ## Resolution
 
@@ -527,3 +603,9 @@ with the opt-in UAT sub4/sub5 variant; shared footer stated once instead of 4×)
 funded by the footer dedupe plus the round-2 compressions re-applied
 (skill-to-phase table → pointer, codegraph section → routing form); the
 byte-identity preserve-set was superseded by the upstream layout itself.
+Round 5 (2026-12-11, #75) is the first round that cut for **headroom** rather
+than to pay for an addition: 19,494 → 16,848 chars over 307 lines, 3,152 chars
+(15.8%) of margin — 6.3× the 500-char floor — bought by compress-with-a-pointer
+in every region, with the removed-fact → published-home proof kept as a 12-row
+table in the PR body; `AC-SWP-070` (PRD 33 SC-swp-11) holds the 3,000-char
+launchpad target and `AC-HRN-011`'s line pin was recomputed, not relaxed.

@@ -11,6 +11,7 @@ autoresearch/supervisor/
 ├── control.py            status | pause | resume over the same job lookup
 ├── schema.py             recipe.json's fields and validator
 ├── guards.py             the guard ladder, as pure functions
+├── lease.py              one holder per lane: tri-state liveness + a hard cap
 ├── hermes_binding.py     the one scheduler binding this repo ships
 └── overnight/            this repo's recipe: the engine, one bounded run a night
     ├── recipe.json       name, schedule, installed script, files map
@@ -62,11 +63,18 @@ recipes share one `scripts/` directory. `config_renames` in `recipe.json` folds 
 retired key into its replacement **before** the merge, so an operator's value moves —
 the new key always wins and the old name never lingers.
 
-The run reads its values in the same shape: `DEFAULTS` ← `<launch stem>.config.json` ←
-`config.json`, plus one environment value — the WebUI URL, under the env name the binding
-declares in `URL_ENV` (the name lives only in the binding module; set it there or set
-`webui_url` in the config). The URL is not in the launcher's defaults and no recipe holds
-a credential.
+The run reads its values in the same shape: `DEFAULTS` ←
+`<launch stem>.config.json` ← `config.json`, plus one environment value — the
+WebUI URL, under the env name the binding declares in `URL_ENV` (the name lives
+only in the binding module; set it there or set `webui_url` in the config).
+`webui_url` defaults to empty, no recipe holds a credential, and a key outside
+`DEFAULTS` is a load-time error naming every unknown key (exit 2), so a typo
+cannot silently disable a check.
+
+`config.json` is trusted input: `pre_fire_cmd` runs as the session's uid, so
+anyone who can write the config can execute code as that user. Its permissions
+are part of the deployment; a config on a shared writable path is a hole, not a
+knob.
 
 ## The guard ladder
 
@@ -79,35 +87,122 @@ fails **closed**: skip a tick rather than write twice.
 4. A session still working (streaming, or touched inside `idle_minutes`) → skip. Every
    session is read, not only the last one fired: a worker between tool calls reports
    `agent_running=false`.
-5. A **live-round marker** → skip. `autoresearch run` writes `<state_dir>/round.marker`
-   (or `$AUTORESEARCH_ROUND_MARKER`) at start and removes it at exit; a marker whose pid
-   is gone is a finished run and does not block, a marker that cannot be read blocks.
-   The process scan (`guards.live_process`) is the second, independent signal, matched
-   against the argv shape actually used — global flags sit between the program and
-   `run`, so a literal `"autoresearch run"` misses a live round.
+5. A run still in play → skip, proved twice: the engine's `round.marker`
+   (`guards.marker_state`) and the `pgrep` scan (`guards.live_process`). A
+   manual `autoresearch run` writes the marker and takes no lane, so the lease
+   alone cannot see it; this guard runs **before** the claim.
+6. A **held lane** → skip: the tick claims the lane (`lease.py`, next section)
+   after the marker guards and before the pre-fire check, and releases it on
+   exit, so two launchers cannot fire into one ledger. A lane whose holder is
+   gone or past its hard cap is swept and then claimed; a lane whose liveness
+   cannot be read is *held* — never freed, never extended — and a lease file
+   that cannot be read is a skip, not a free lane.
 
-   **A marker with a live pid blocks indefinitely — that is the design.** There is no
-   timeout that unblocks: a stale *pid* is the only case that clears itself, and a
-   reused pid can belong to an unrelated long-lived process, so the guard keeps skipping
-   and names the age in the reason (`running for N h (pid reuse? check by hand)`).
-   Recovery, when the reason says that, is two commands: prove the pid is not a run
-   (`ps -p <pid> -o pid,args`) and then remove the marker —
-   `rm <state_dir>/round.marker`. Skipping costs one interval; a wrong fire writes
-   twice into one ledger, which is why the manual step is the only way out.
+   The lease did not replace the marker; it answers a different question. The
+   marker says "an engine run is writing" (whoever started it), the lease says
+   "another launcher is mid-claim" atomically. A marker whose pid was gone freed
+   the lane without asking whether a child of that pid still wrote — that is the
+   defect #76 closed, and the marker stays beside the lease for the run no
+   launcher owns.
+
+## The lane lease
+
+`lease.py` is the one file two launchers on one host read. It is the template's
+distillation of `vanilla-open-design-autoresearch:autoresearch/supervisor/lease.py`
+@ `e8ce7bc` (1,448 lines; its `docs/48-fleet-lease.md` verdict is `works`): the
+lane lock, the tri-state probe, the hard cap and process-group ownership, and
+nothing else. It is ~890 lines here, about 570 of them code; the rest is
+docstrings and the CLI's own help.
+
+A lane is a name (`overnight` by default), and a lane has one holder. The holder
+is a **process group**, not a pid: a child that outlives its parent keeps the
+lane, because a pid that is gone proves nothing.
+
+| Invariant | AC | Where |
+|---|---|---|
+| one holder per lane; a second claim is refused naming the holder | AC-SWP-040 | `tests/unit/test_supervisor_lease.py` |
+| the claim is atomic — concurrent claims have one winner (`flock`) | AC-SWP-041 | same |
+| liveness is tri-state; `None` never frees and never extends | AC-SWP-042 | same |
+| a dead holder frees the lane, with the reason in the ledger | AC-SWP-043 | same |
+| a holder past `max_seconds` (6 h) is swept: SIGTERM, grace, SIGKILL | AC-SWP-044 | same |
+| ownership is the process group | AC-SWP-045 | same |
+| only the holder (holder + pid) releases; a bare release is refused | AC-SWP-046 | same |
+| `status` names lane, holder, pid, pgid, age, state; `--json` | AC-SWP-047 | same |
+| a malformed entry is reported as `malformed`, never read as free | AC-SWP-047 | same |
+| no secret in the file; the home is the gitignored runs directory | AC-SWP-048 | same |
+| the ladder holds the lane while it fires and frees it on exit | AC-SWP-049 | same |
+| the CLI round trip and two real process-group cases | AC-SWP-201..203 | `tests/integration/test_supervisor_lease_cli.py` |
+
+```bash
+# every verb is a catalog command, with the flags its own --help prints
+autoresearch supervisor lease-status                    # lane, holder, ids, age, state
+autoresearch supervisor lease-status --json             # one object, for a script
+autoresearch supervisor lease-acquire --holder manual --note "by hand"
+autoresearch supervisor lease-release --holder manual --pid 12345  # needs both
+autoresearch supervisor lease-release --force           # clear a stuck lane (logged)
+autoresearch supervisor lease-sweep                     # free dead and expired lanes
+autoresearch supervisor lease-sweep --lane overnight    # just one lane
+```
+
+The store is `autoresearch/runs/lease.json` (gitignored, mode 0600, replaced
+atomically and followed by a directory `fsync`) with one JSON line per decision
+in `lease-ledger.jsonl` beside it (mode 0600): acquire, refuse, sweep, release.
+`AUTORESEARCH_LEASE_FILE` moves both, and the launcher's `lease_file` config key
+moves the ladder's. The file holds a holder name, two integers and two clocks —
+never a token, and nothing in it is a credential.
+
+The ledger grows by about two lines a tick and is rotated **by hand**:
+truncating it is safe while no lane is held (it is advisory; the lease file is
+the authority). One lease file serves one host and one PID namespace: `flock`
+is advisory (never across NFS), and the pids in the file mean nothing in
+another namespace.
+
+**What the lane covers, plainly**: the claim → fire critical section and a
+concurrent tick — *not* the fired session. The session outlives the tick; it is
+guarded by `busy_session` (the scheduler's API, which no lease can read) and by
+the live round marker. Holding the lane for a whole session is the downstream
+`run` wrapper and is deliberately not ported.
+
+**Deliberately not ported** (each a later issue downstream, or never a template
+need): the session supervisor (`session_lease.py`, 933 lines) and its
+`take`/`bind`/`abandon` verbs; the league token budgets and `budget_tokens`;
+lane blocking (`blocks`); TTL heartbeats and the extend-on-progress loop; and the
+`run` wrapper that spawns a child *inside* the lease.
+
+Recovery when a lane reads `held` and no run is live: `lease-status` names the
+pid and the group, `ps -p <pid> -o pid,args` proves it is not a run, and
+`lease-sweep` frees a group that is gone. `lease-release --force` clears a lane
+whose entry is `malformed` (the state `lease-status` prints); a file that is not
+JSON at all is deleted by hand.
 
 ## What is adopter-supplied
 
-The recipe is a template in exactly three places, marked in the files themselves:
+The recipe is a template in exactly these places, each marked in the file
+itself:
 
 - `overnight/charter.md` — the intent paragraph. The launcher substitutes a labelled
   `[ADOPTER-SUPPLIED …]` placeholder when the file is absent, so a fresh install says
   so in the prompt instead of pretending it has a charter.
-- `config.example.json` — `repo`, `target_profile`, `timezone`, the window and the
-  budget. `repo` defaults to `.`, which is the profile home; the launcher's helper load
-  needs `autoresearch/supervisor/guards.py` and `<binding>_binding.py` in the configured
-  repo and skips with a reason when either file is missing — so a misconfigured install
-  logs a skip rather than starting an unguarded session at nothing. It checks those two
-  files exist; it does not prove the repo is a checkout of this harness.
+- `config.example.json` — `repo`, `target_repo`, `target_profile`,
+  `lease_file`, `timezone`, the window and the budget. `repo` defaults to `.`, which is
+  the profile home; the launcher's helper load needs
+  `autoresearch/supervisor/guards.py` and `<binding>_binding.py` in the
+  configured repo and skips with a reason when either file is missing — so a
+  misconfigured install logs a skip rather than starting an unguarded session
+  at nothing. It checks those two files exist; it does not prove the repo is
+  a checkout of this harness.
+- `target_repo` and `target_profile` — the measured tree, when the session
+  opens in a different checkout. `target_repo` empty (the default) keeps
+  every `--repo` in the prompt relative to `repo`; set, it replaces them and
+  the prompt names it as the tree to measure. `target_profile` is a profile
+  name, never a path.
+- `pre_fire_cmd` and `pre_fire_timeout` — an optional check the tick runs
+  after the guard ladder passes and before the fire: an argv list, never a
+  shell string, run with `cwd=<repo>` (the harness checkout, not the
+  configured `target_repo`), with `pre_fire_timeout` seconds (default 60). A
+  non-zero exit, a timeout or an OSError logs `skip, pre_fire_cmd: …` and
+  fires nothing; empty (the default) is no check. `--dry-run` prints the
+  argv it would run and runs nothing.
 - `webui_url` — a URL, never a credential.
 
 Nothing else is a hole: the prompt's state lines, the engine commands and the charter

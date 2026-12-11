@@ -24,11 +24,12 @@ PR_AGENT_TOML = REPO_ROOT / ".pr_agent.toml"
 README = REPO_ROOT / "README.md"
 JOB = "pr_agent_job"
 
-# AC-PRA-004: the reviewed release commit (v0.50.0). Pinned by SHA only, not by
+# AC-PRA-004: the reviewed release commit (v0.51.0). Pinned by SHA only, not by
 # owner prefix: `The-PR-Agent/pr-agent` is canonical and `qodo-ai/pr-agent` is a
 # 301 alias to it, so asserting the owner would break on a rename that changes
 # nothing about the code being run.
-ACTION_SHA = "e673a02076ce09a4726c3d0c3cc85780e59ca52b"
+ACTION_VERSION = "v0.51.0"
+ACTION_SHA = "e34269a5faca6de7c5ef29b0a8eee417ee3019d0"
 
 # AC-PRA-005: the conventional names an adopter (or agent) already knows. The
 # mapping onto PR-Agent's own env lives inside the workflow only, so the surface
@@ -158,9 +159,10 @@ def test_ac_pra_004_action_is_sha_pinned_with_a_version_comment():
     )
     assert rev == ACTION_SHA, (
         f"the reviewer action must stay on the reviewed release commit "
-        f"{ACTION_SHA} (v0.50.0), got {ref!r} (AC-PRA-004). The owner prefix is "
-        "not asserted: `The-PR-Agent/pr-agent` is canonical and `qodo-ai/pr-agent` "
-        "301-redirects to it, so either name resolves to this same commit"
+        f"{ACTION_SHA} ({ACTION_VERSION}), got {ref!r} (AC-PRA-004). The owner "
+        "prefix is not asserted: `The-PR-Agent/pr-agent` is canonical and "
+        "`qodo-ai/pr-agent` 301-redirects to it, so either name resolves to "
+        "this same commit"
     )
     line = next(line for line in text.splitlines() if "uses:" in line)
     assert re.search(r"#\s*v\d+\.\d+\.\d+\s*$", line), (
