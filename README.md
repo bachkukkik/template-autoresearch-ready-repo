@@ -60,21 +60,68 @@ Query the KB via `kb/index.md`; run `llm-wiki ./kb/` after any `kb/raw/` change.
 
 ## Quick Start
 
+Research runs **in the repo**, the way upstream runs it: a coding agent edits
+the one file in scope, `program.md` is the standing instruction it is pointed
+at, and the evaluator decides keep/discard. No service and no container sit in
+that path — below the loop, the service is an optional layer (see
+*Optional: service layer*).
+
+### 1. Prove the clone
+
 ```bash
-# Clone and set up (the harness entry points are symlinks — see ADOPTING.md step 1)
+# Clone (the harness entry points are symlinks — see ADOPTING.md step 1)
 git clone <repo-url>
 cd template-autoresearch-ready-repo
 git config core.symlinks true
 
-# Prove the clone is healthy — read-only, one PASS/FAIL line per check
+# Read-only health check — one PASS/FAIL line per check
 bash scripts/verify-clone.sh
 
-# Start the example service
-docker compose up -d
+# The first green run, in one command: a throwaway repo is initialised, run
+# and kept; its ledger replays clean; a forged margin is refused. No service.
+python3 -m pytest tests/integration/test_launchpad_proof.py
+```
 
-# Run tests (unit + integration; --with-e2e adds the container tier)
+### 2. Drive your own repo
+
+Run these **inside your repo**, with git initialised: the engine resolves the
+git toplevel and measures that checkout. You supply three pieces — a metric
+command that prints one `METRIC <name>=<value>` line, a guard that exits 0 when
+a candidate may win, and the path(s) the agent may edit.
+
+```bash
+# This template's engine wrapper. `--help` on any verb lists its real flags.
+ENGINE="$HOME/template-autoresearch-ready-repo/autoresearch/engine/bin/autoresearch"
+
+# Initialise once: what is measured, what gates it, what may change.
+"$ENGINE" init \
+  --verify 'python3 score.py' --guard 'python3 guard.py' \
+  --metric-name value --direction lower --scope src
+
+"$ENGINE" doctor                      # the harness binaries a round may seat
+"$ENGINE" run --agent claude --max-iterations 3
+"$ENGINE" status                      # re-derives every keep; exit 0 is clean
+```
+
+`--agent` names the seat: `claude`, `opencode`, `hermes`, `dsh`, `command`
+(any CLI, via `--agent-cmd '<cmd> {repo}'`) or `replay` (a fixed JSONL take,
+via `--replay records.jsonl` — no model, no network). Every path token your
+verify or guard names is protected, so a round cannot win by editing its own
+scorer: here `score.py` and `guard.py` are untouchable, `src/` is the scope.
+
+### 3. Point your agent at `program.md`
+
+`program.md` is the human-edited half of the loop: what the artifact is, what
+the metric means, what a candidate may not do. Hand it to your coding agent as
+the standing instruction for one round; the agent proposes, the evaluator
+scores, and the ledger records both decisions.
+
+### Repo gates and tooling
+
+```bash
+# Run tests (unit + integration — the core tiers need no service deps;
+# --with-e2e adds the container tier, which needs the service layer running)
 bash tests/run.sh
-bash tests/run.sh --with-e2e
 
 # Local CI (pre-PR) — the command and its safety rules have ONE home: AGENTS.md §6.
 # Never `act push` unqualified on a host running this compose project live.
@@ -96,6 +143,22 @@ python3 scripts/audit-ste.py            # default: docs/*.md + README.md, 80% th
 # Potato-pyramid gate (3 deterministic foundations) — PRD 16, AC-PYR-001..007
 python3 scripts/audit_pyramid.py        # codebase constraints + comment budget + test linkage
 ```
+
+### Optional: service layer
+
+The REST + streamable-HTTP MCP service (`autoresearch/service/`, PRD 05/06/24)
+is an **opt-in layer** over the engine — nothing above needs it. Install its
+dependencies (`pip install -r tests/requirements-service.txt`, or
+`uv sync --extra service` in `autoresearch/`), then start it:
+
+```bash
+docker compose up -d
+```
+
+The service's tests `importorskip` those deps, so a core-only install gets
+skips, not reds. CI gates on it only when the repository variable
+`SERVICE_ENABLED=true` is set (Settings → Variables) — this repo sets it, a
+fresh adopter's starts off. Runbook: `autoresearch/service/README.md`.
 
 ### Machine gates
 
@@ -126,7 +189,8 @@ from those declarations:
 ./autoresearch/bin/autoresearch commands list            # the catalog: surfaces, cost flags, help
 ./autoresearch/bin/autoresearch commands describe engine run
 ./autoresearch/bin/autoresearch engine status --help     # generated from the schema
-./autoresearch/bin/autoresearch engine run --agent replay --max-iterations 3
+./autoresearch/bin/autoresearch engine run --agent replay \
+  --replay .autoresearch/replay.jsonl --max-iterations 3
 ./autoresearch/bin/autoresearch engine doctor            # the engine's own CLI, passed through
 ```
 
@@ -179,7 +243,7 @@ forks.
 │   ├── supervisor/        # the unattended-loop recipe: installer, guards, one scheduler binding (PRD-21)
 │   ├── target/            # target-profile contract: relativity split + evaluator guard (PRD-22)
 │   ├── targets/           # declared target profiles, one `<name>.json` each (PRD-22)
-│   └── service/           # REST + streamable-HTTP MCP service (PRD-05/06), Dockerfile here
+│   └── service/           # OPTIONAL REST + streamable-HTTP MCP service (PRD-05/06)
 │       └── data/          # Service runtime state — gitignored except .gitkeep
 │                          #   (jobs.db + per-job workspaces/ are created at runtime)
 ├── .agents/               # Repo-scoped agent assets — CANONICAL
@@ -224,7 +288,7 @@ this table is the map.
 | `autoresearch/` | The research folder: `contract/`, `engine/`, `objective/`, `supervisor/`, `target/`, `targets/`, `commands/`, `service/`. Stdlib logic plus one image. | read it, or call the command CLI |
 | `autoresearch/bin/autoresearch` | **The command CLI** — every user-facing command as `autoresearch <group> <verb>` (PRD 23), loaded from the one registry by absolute path. | `autoresearch/bin/autoresearch commands list` |
 | `autoresearch/engine/autoresearch` | **The loop engine's Python package** (PRD 17), imported as `autoresearch`; `autoresearch/engine/bin/autoresearch` is **the research-loop runner** — `init` → `run` → `status` → `report`. | `autoresearch/engine/bin/autoresearch --help`; see `autoresearch/engine/README.md` § *Commands* |
-| `autoresearch/service/` | The network layer: FastAPI REST + MCP over the engine (PRD 05/06/24), its own extras and base image. | `docker compose up -d --build` |
+| `autoresearch/service/` | The **optional** network layer: FastAPI REST + MCP over the engine (PRD 05/06/24), its own extra and base image. Nothing in the loop needs it. | `docker compose up -d --build` — see *Optional: service layer* |
 
 The package name is why the wrappers look odd: the engine's package is itself
 called `autoresearch`, so a bare `import autoresearch` from a checkout can

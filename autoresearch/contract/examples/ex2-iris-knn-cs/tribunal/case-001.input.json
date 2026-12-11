@@ -1,0 +1,33 @@
+{
+  "case": {
+    "id": "TRB-01-001",
+    "round": 1,
+    "filer": "B",
+    "respondent": "A",
+    "kind": "ruling",
+    "claim": "Round 1 landed an accuracy of 1.000000 for team A's K=7 candidate. Re-measuring that same landed candidate does not reproduce the number: the ceiling reading is noise, so the round should not have landed on it.",
+    "bond": 5,
+    "at": "t1"
+  },
+  "steelman": {
+    "text": "The claim is that round 1's landed reading of 1.000000 is a noise reading rather than a reproducible accuracy: the same landed candidate, measured again, reads below the ceiling. The question is one number, not the settlement.",
+    "by": "A",
+    "at": "t2"
+  },
+  "protocol": {
+    "review_class": "noisy",
+    "metric": "accuracy",
+    "direction": "higher",
+    "original": 1.0,
+    "reads": [
+      0.933333,
+      0.933333,
+      0.966667
+    ],
+    "repeats": 3,
+    "noise_floor": 0.01
+  },
+  "register_at": "t3",
+  "rule_at": "t4",
+  "close_at": "t5"
+}

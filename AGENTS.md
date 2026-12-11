@@ -264,9 +264,9 @@ verified before the payload is read**; `set -euo pipefail` and `$()` in bash;
 
 ### 4. Verification
 
-After any change: `docker compose up -d --build`; `docker compose ps`;
-`bash tests/run.sh --with-e2e`; `python3 scripts/audit_pyramid.py`
-(3-foundations gate);
+After a change: `bash tests/run.sh`; `python3 scripts/audit_pyramid.py`
+(3-foundations gate); service on: `docker compose up -d --build` +
+`run.sh --with-e2e`;
 `git diff --cached | grep -iE '(api_key|secret|token|password)' || echo Clean`.
 → `README.md`
 

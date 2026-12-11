@@ -91,8 +91,9 @@ def require_tool():
 # The integration modules spawn `python3 -m autoresearch_service.main` with
 # `autoresearch/service/` as cwd. That process imports BOTH packages: the
 # service from its cwd, and the engine (`from autoresearch import adapters, …`)
-# from `autoresearch/engine/`. Nothing is installed — CI and a fresh clone have
-# tests/requirements.txt and no venv — so the spawn is told where both live via
+# from `autoresearch/engine/`. Nothing is installed — CI installs both
+# requirements files and a fresh clone has no venv — so the spawn is told where
+# both live via
 # PYTHONPATH. This is the ONE definition; the four service fixtures and the
 # preflight probe below all take their environment from it.
 _SERVICE_ROOT = os.path.join(ROOT, "autoresearch")
@@ -148,8 +149,8 @@ def _probe_service_python(resolved):
     """Probe: can the interpreter the tier spawns serve the service?
 
     Same environment the fixtures build, so the probe cannot disagree with the
-    run it guards: the service deps (tests/requirements.txt) plus the engine on
-    PYTHONPATH.
+    run it guards: the service deps (tests/requirements-service.txt) plus the
+    engine on PYTHONPATH.
     """
     try:
         proc = subprocess.run(

@@ -1,0 +1,69 @@
+{
+  "bond": 5,
+  "claim": "Round 1 landed an accuracy of 1.000000 for team A's K=7 candidate. Re-measuring that same landed candidate does not reproduce the number: the ceiling reading is noise, so the round should not have landed on it.",
+  "closed": {
+    "at": "t5",
+    "by": "B"
+  },
+  "filer": "B",
+  "history": [
+    {
+      "actor": "B",
+      "at": "t1",
+      "from": null,
+      "to": "filed"
+    },
+    {
+      "actor": "A",
+      "at": "t2",
+      "from": "filed",
+      "to": "steelmanned"
+    },
+    {
+      "actor": "B",
+      "at": "t3",
+      "from": "steelmanned",
+      "to": "registered"
+    },
+    {
+      "actor": "referee",
+      "at": "t4",
+      "from": "registered",
+      "to": "ruled"
+    },
+    {
+      "actor": "B",
+      "at": "t5",
+      "from": "ruled",
+      "to": "closed"
+    }
+  ],
+  "id": "TRB-01-001",
+  "kind": "ruling",
+  "protocol": {
+    "direction": "higher",
+    "metric": "accuracy",
+    "noise_floor": 0.01,
+    "original": 1.0,
+    "reads": [
+      0.933333,
+      0.933333,
+      0.966667
+    ],
+    "repeats": 3,
+    "review_class": "noisy"
+  },
+  "protocol_sha256": "c85feec2a932bc77fb1116c1c4019aec379e02aa108ed825489ce321591b092d",
+  "respondent": "A",
+  "round": 1,
+  "ruling": {
+    "at": "t4",
+    "by": "referee",
+    "outcome": "uphold"
+  },
+  "state": "closed",
+  "steelman": {
+    "by": "A",
+    "text": "The claim is that round 1's landed reading of 1.000000 is a noise reading rather than a reproducible accuracy: the same landed candidate, measured again, reads below the ceiling. The question is one number, not the settlement."
+  }
+}

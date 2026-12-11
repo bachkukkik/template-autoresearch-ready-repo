@@ -48,6 +48,9 @@ from pathlib import Path
 
 import pytest
 
+pytest.importorskip("fastapi", reason="service layer is opt-in (PRD 32 SC-lpd-15)")
+pytest.importorskip("httpx", reason="service layer is opt-in (PRD 32 SC-lpd-15)")
+
 # Importing autoresearch_service.main executes create_app() + JobStore() at module level, so point
 # RESEARCH_JOBS_DB at a throwaway temp file BEFORE the import (test_routes.py
 # pattern) and drop any concurrency-cap env to keep the default-cap check honest.

@@ -61,7 +61,8 @@ VIOLATION_OUTCOMES = ("scope_violation", "protected_violation")
 
 #: The outcomes that settle a trial: a verdict was reached about a candidate.
 #: Only these carry a claim, and only these can refute one (PRD 29 SC-hyp-5).
-SETTLED_OUTCOMES = (decide_mod.KEEP, decide_mod.DISCARD, decide_mod.INCONCLUSIVE)
+#: Defined by the ledger, which is what holds them to the numbers beside them.
+SETTLED_OUTCOMES = ledger_mod.SETTLED_OUTCOMES
 
 #: The stages an iteration passes through, as an ``attempt`` event names the one
 #: it died in: ``agent`` is where every iteration starts (scope, protected
@@ -916,7 +917,8 @@ def _one_iteration(
         measurement, incumbent_measurement, cfg.direction, threshold
     )
     # What the loop applied, not what a reader would recompute: the event
-    # records the margin alongside the dispersion it was derived from.
+    # records the margin, the dispersion behind it and the quantile it was
+    # gated by, so replay re-derives the same number (PRD 32 SC-lpd-3..4).
     judged = {
         "repeats": measurement.repeats,
         "spread": measurement.spread,
@@ -925,6 +927,7 @@ def _one_iteration(
             measurement, incumbent_measurement
         ),
         "margin": threshold,
+        "margin_quantile": opts.margin_quantile,
     }
 
     if verdict == decide_mod.KEEP:

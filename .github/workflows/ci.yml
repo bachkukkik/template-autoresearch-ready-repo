@@ -34,7 +34,15 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - run: pip install --no-cache-dir -r tests/requirements.txt
+      # Both files: the core tier runs without the service's deps, but THIS
+      # repo still proves the service layer it ships (PRD 32 SC-lpd-15).
+      - run: pip install --no-cache-dir -r tests/requirements.txt -r tests/requirements-service.txt
+      - name: Assert the service deps are importable
+        # The service tests skip their framework deps with `importorskip`
+        # (SC-lpd-15), so a missing package is a skip, never a red — in the one
+        # CI that must prove the service this repo ships. Assert the install
+        # first, so those skips cannot mask a broken requirements file.
+        run: python3 -c 'import fastapi, fastmcp, uvicorn, apscheduler, pydantic, httpx'
       - run: python3 -m pytest tests/unit -v
 
       # Upstream sizes at 20 KB, a cap built for its 91 tracked files; this
@@ -65,7 +73,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - run: pip install --no-cache-dir -r tests/requirements.txt
+      - run: pip install --no-cache-dir -r tests/requirements.txt -r tests/requirements-service.txt
+      - name: Assert the service deps are importable
+        # Same silent-green guard as the unit job: this tier's own preflight
+        # skips the whole tier when a dependency is missing, so the install is
+        # asserted before pytest can interpret a skip as a verdict.
+        run: python3 -c 'import fastapi, fastmcp, uvicorn, apscheduler, pydantic, httpx'
       - run: python3 -m pytest tests/integration -v --junitxml=/tmp/integration.xml
 
       - name: Assert the integration tier actually executed
@@ -74,7 +87,8 @@ jobs:
           # The collection hook in tests/conftest.py skips the whole tier when the
           # interpreter it spawns cannot import the service deps. That is correct
           # on a host that genuinely lacks them, but in CI it is a silent-green
-          # path: drop a package from tests/requirements.txt and pytest exits 0
+          # path: drop a package from tests/requirements-service.txt and pytest
+          # exits 0
           # having run ZERO integration tests, so this job reports green over a
           # tier that never executed. Fail loudly instead (AGENTS.md §5).
           xml=/tmp/integration.xml
@@ -100,7 +114,7 @@ jobs:
               if case.find("skipped") is not None:
                   skipped += 1
           if tests == 0 or skipped == tests:
-              print(f"::error::the integration tier executed {tests} test(s) with {skipped} skipped — it did not actually run. A whole-tier skip is a silent green; the dependency list or the service interpreter is broken. Investigate tests/requirements.txt and the preflight in tests/conftest.py.")
+              print(f"::error::the integration tier executed {tests} test(s) with {skipped} skipped — it did not actually run. A whole-tier skip is a silent green; the dependency list or the service interpreter is broken. Investigate tests/requirements-service.txt and the preflight in tests/conftest.py.")
               sys.exit(1)
           print(f"Integration tier executed {tests} test(s), {skipped} skipped.")
           PY
@@ -108,8 +122,13 @@ jobs:
   # ═══════════════════════════════════════════════════════════════
   # Tier 3: e2e — bats against the running container
   # ═══════════════════════════════════════════════════════════════
+  # OPT-IN (PRD 32 SC-lpd-16): the service layer is a layer, not the template.
+  # The job runs only when the repository variable SERVICE_ENABLED is 'true'
+  # (Settings → Variables); a fresh adopter's repo starts with it off, and
+  # qc-gate below treats a skipped e2e as the contract in that state only.
   e2e:
     name: Docker E2E
+    if: vars.SERVICE_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: [integration]
@@ -393,13 +412,16 @@ jobs:
           RESULT_SECRET_SCAN: ${{ needs.secret-scan.result }}
           RESULT_DOCTRINE: ${{ needs.doctrine.result }}
           RESULT_ZIZMOR: ${{ needs.zizmor.result }}
+          # The one job whose `skipped` may be legitimate: the opt-in service
+          # layer (PRD 32 SC-lpd-16). Read here because a shell loop cannot
+          # index the `needs` context.
+          SERVICE_ENABLED: ${{ vars.SERVICE_ENABLED }}
         run: |
           set -euo pipefail
           fail=0
           for pair in \
             "unit:$RESULT_UNIT" \
             "integration:$RESULT_INTEGRATION" \
-            "e2e:$RESULT_E2E" \
             "secret-scan:$RESULT_SECRET_SCAN" \
             "doctrine:$RESULT_DOCTRINE" \
             "zizmor:$RESULT_ZIZMOR"; do
@@ -410,4 +432,15 @@ jobs:
               fail=1
             fi
           done
+          # e2e is the opt-in service layer: `skipped` passes ONLY while the
+          # variable is not 'true'. Enabled-but-skipped is the silent green this
+          # gate exists to catch, and any other non-success always fails.
+          if [ "$RESULT_E2E" != "success" ]; then
+            if [ "$RESULT_E2E" = "skipped" ] && [ "${SERVICE_ENABLED:-}" != "true" ]; then
+              echo "e2e skipped — the service layer is off (set the repository variable SERVICE_ENABLED=true to gate on it)"
+            else
+              echo "::error::e2e result=$RESULT_E2E with SERVICE_ENABLED=${SERVICE_ENABLED:-unset} (skipped passes only while the service layer is off)"
+              fail=1
+            fi
+          fi
           exit "$fail"

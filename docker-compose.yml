@@ -33,6 +33,10 @@ services:
       # autoresearch/contract/ directly (single source of truth; no vendored
       # copy in the image).
       - ./autoresearch/contract:/app/contract:ro
+      # Read-only declared-profile mount — the workload allowlist is the
+      # profiles under autoresearch/targets/ (PRD 32 SC-lpd-17), so an operator
+      # adding a `<name>.json` makes a workload with no rebuild.
+      - ./autoresearch/targets:/app/targets:ro
       # Runtime state (jobs.db in WAL + one repo per job) on a NAMED volume, so
       # `up --build` keeps the queue; only `docker compose down -v` deletes it.
       - service-data:/app/data

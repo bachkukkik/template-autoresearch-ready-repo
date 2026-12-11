@@ -17,6 +17,9 @@ import time
 import urllib.request
 
 import pytest
+
+pytest.importorskip("fastmcp", reason="service layer is opt-in (PRD 32 SC-lpd-15)")
+
 from fastmcp import Client
 
 from .replay_support import replay_records

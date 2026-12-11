@@ -1,0 +1,68 @@
+{
+  "bond": 5,
+  "claim": "The accuracy ceiling the later rounds are judged against is not stable: two seeds of the same trunk read 0.933333 and 1.000000, so a ruling of 1.000000 cannot be told apart from 0.933333 at this sample size.",
+  "closed": {
+    "at": "t5",
+    "by": "A"
+  },
+  "filer": "A",
+  "history": [
+    {
+      "actor": "A",
+      "at": "t1",
+      "from": null,
+      "to": "filed"
+    },
+    {
+      "actor": "B",
+      "at": "t2",
+      "from": "filed",
+      "to": "steelmanned"
+    },
+    {
+      "actor": "A",
+      "at": "t3",
+      "from": "steelmanned",
+      "to": "registered"
+    },
+    {
+      "actor": "referee",
+      "at": "t4",
+      "from": "registered",
+      "to": "ruled"
+    },
+    {
+      "actor": "A",
+      "at": "t5",
+      "from": "ruled",
+      "to": "closed"
+    }
+  ],
+  "id": "TRB-01-002",
+  "kind": "metric",
+  "protocol": {
+    "direction": "higher",
+    "metric": "accuracy",
+    "noise_floor": 0.01,
+    "original": 1.0,
+    "reads": [
+      0.933333,
+      1.0
+    ],
+    "repeats": 2,
+    "review_class": "noisy"
+  },
+  "protocol_sha256": "43cd9ba85f1f83d486ca79ce29f1d9ce2fac3c1ab7efbc3b5f065b32dfd218df",
+  "respondent": "B",
+  "round": 2,
+  "ruling": {
+    "at": "t4",
+    "by": "referee",
+    "outcome": "affirm"
+  },
+  "state": "closed",
+  "steelman": {
+    "by": "B",
+    "text": "The claim is that the metric has no usable headroom at the ceiling: a trunk that reads 1.000000 on one seed reads 0.933333 on another, so the round-2 settlement's zero was a decision the measurement cannot support."
+  }
+}

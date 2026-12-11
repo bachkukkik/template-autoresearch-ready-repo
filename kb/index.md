@@ -3,7 +3,7 @@
 > Sectioned catalog with one-line summaries. Maintained by the `llm-wiki` skill —
 > run `/llm-wiki ./kb/` after any `kb/raw/` change. Do not hand-edit.
 > Entries are alphabetical within each section. Archived pages are removed from here.
-> Last updated: 2026-11-27 | Total pages: 55
+> Last updated: 2026-12-11 | Total pages: 56
 
 ## Concepts
 
@@ -14,6 +14,7 @@
 | Agent code-graph search | [concepts/agent-code-graph-search.md](concepts/agent-code-graph-search.md) | high |
 | Autoresearch Contract | [concepts/autoresearch-contract.md](concepts/autoresearch-contract.md) | high |
 | Better/Cheaper/Faster Metrics | [concepts/better-cheaper-faster-metrics.md](concepts/better-cheaper-faster-metrics.md) | high |
+| Challengeable Ruling (tribunal, chain, appeal on a different route) | [concepts/challengeable-ruling.md](concepts/challengeable-ruling.md) | medium |
 | Claim Reader Alignment | [concepts/claim-reader-alignment.md](concepts/claim-reader-alignment.md) | medium |
 | Command Registry | [concepts/command-registry.md](concepts/command-registry.md) | medium |
 | CS-Style Arena | [concepts/cs-style-arena.md](concepts/cs-style-arena.md) | medium |
@@ -118,13 +119,15 @@
 | transcript — playlist nanobot training | [raw/transcripts/jZB0VeXlETU.txt](raw/transcripts/jZB0VeXlETU.txt) | 2026-09-04 |
 | transcript — all code is slop except mine (Lauren Tan, AI Engineer Code Summit 2026-11-11) | [raw/transcripts/2026-11-11-all-code-is-slop-except-mine-lauren-tan.txt](raw/transcripts/2026-11-11-all-code-is-slop-except-mine-lauren-tan.txt) | 2026-11-15 |
 | CS-style arena — economy, settlement, sealed captains, five-round VOD (code capture, arena.py) | [raw/articles/2026-11-27-cs-arena-rules-capture.md](raw/articles/2026-11-27-cs-arena-rules-capture.md) | 2026-11-27 |
+| Upstream re-check — frozen at `228791fb499a`, the two loop misquotes, `agenthub`, #651 noise, two curated lists | [raw/articles/2026-12-11-autoresearch-upstream-recheck.md](raw/articles/2026-12-11-autoresearch-upstream-recheck.md) | 2026-12-11 |
+| Downstream arena + tribunal harvest — roles, record shapes, lifecycle, chain invariants, 18 lessons, honest limits | [raw/articles/2026-12-11-downstream-arena-tribunal-harvest.md](raw/articles/2026-12-11-downstream-arena-tribunal-harvest.md) | 2026-12-11 |
 
 ## Stats
 
-- Concepts: 40
+- Concepts: 41
 - Entities: 7
 - Comparisons: 8
 - Queries: 0
-- Raw sources: 33
+- Raw sources: 35
 - Archived: 4
-- Total: 55
+- Total: 56

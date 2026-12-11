@@ -15,6 +15,7 @@ or undeclared name is refused with the reason before any state is read.
 from __future__ import annotations
 
 import json
+import math
 import os
 import shlex
 from dataclasses import dataclass, field
@@ -49,6 +50,15 @@ TARGET_KEYS = (
 #: Declarative, neither harness nor target: they describe the measurement, not a path.
 SCALAR_KEYS = ("name", "metric_name", "direction")
 PROFILE_KEYS = (COMMENT_KEY, *SCALAR_KEYS, *HARNESS_KEYS, *TARGET_KEYS)
+#: Optional keys a *service* consumer declares — its commands and its floor.
+#: Neither is a path, and neither reaches `engine_argv`: the plan stays the
+#: referee-derived one, and a service reads `commands` beside it.
+COMMANDS_KEY = "commands"
+COMMAND_NAMES = ("guard", "verify")
+NOISE_FLOOR_KEY = "noise_floor"
+SERVICE_KEYS = (COMMANDS_KEY, NOISE_FLOOR_KEY)
+#: Everything a profile may declare: the required split above plus the optional two.
+ACCEPTED_KEYS = (COMMENT_KEY, *SCALAR_KEYS, *HARNESS_KEYS, *TARGET_KEYS, *SERVICE_KEYS)
 DIRECTIONS = ("higher", "lower")
 #: Optional target keys may ship as ``""`` (present but not configured).
 OPTIONAL_TARGET_KEYS = (
@@ -323,7 +333,7 @@ def apply_profile(
     if name and name != profile_file.stem:
         refused["name"] = f"{name!r} is not the name it is declared under ({profile_file.stem!r})"
     for key in profile:
-        if key not in PROFILE_KEYS:
+        if key not in ACCEPTED_KEYS:
             refused[str(key)] = "not a declared profile key"
 
     harness: dict[str, Any] = {
@@ -353,12 +363,56 @@ def apply_profile(
     else:
         harness["direction"] = direction
 
+    # The optional pair belongs to a *service* consumer: the commands it runs
+    # against a copied workload repo, and the floor the engine seeds. Both are
+    # carried beside the plan — never in place of PRD 22's derived keys.
+    floor = profile.get(NOISE_FLOOR_KEY)
+    harness["noise_floor"] = None
+    if floor is not None:
+        if (
+            isinstance(floor, bool)
+            or not isinstance(floor, (int, float))
+            or not math.isfinite(float(floor))
+            or floor < 0
+        ):
+            refused[NOISE_FLOOR_KEY] = "must be a non-negative finite number"
+        else:
+            harness["noise_floor"] = float(floor)
+
     if harness.get("referee"):
         harness["verify"] = _fill(VERIFY_TEMPLATE, harness["referee"], checkout)
     else:
         harness["verify"] = ""
     if isinstance(guard, str) and harness.get("referee"):
         harness["guard_command"] = _fill(guard, harness["referee"], checkout)
+
+    # Kept under its own key, so `engine_argv` (and `autoresearch profile`)
+    # stays byte-identical for every profile: `--verify` is derived, never
+    # declared. The service reads this key; the plan never does.
+    harness["commands"] = {}
+    commands = profile.get(COMMANDS_KEY)
+    if commands is not None:
+        if (
+            not isinstance(commands, dict)
+            or not commands
+            or set(commands) - set(COMMAND_NAMES)
+        ):
+            refused[COMMANDS_KEY] = (
+                "must be an object of "
+                + " / ".join(COMMAND_NAMES)
+                + " command strings"
+            )
+        else:
+            for command_name in COMMAND_NAMES:
+                if command_name not in commands:
+                    continue
+                value = commands[command_name]
+                if not isinstance(value, str) or not value.strip():
+                    refused[f"{COMMANDS_KEY}.{command_name}"] = (
+                        "must be a non-empty command string"
+                    )
+                    continue
+                harness["commands"][command_name] = value.strip()
 
     target_paths: dict[str, Any] = {}
     for key in OPTIONAL_TARGET_KEYS:

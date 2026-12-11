@@ -15,6 +15,11 @@ import tempfile
 _TEST_DB_PATH = os.path.join(tempfile.mkdtemp(prefix="ar-unit-routes-"), "jobs.db")
 os.environ["RESEARCH_JOBS_DB"] = _TEST_DB_PATH
 
+import pytest  # noqa: E402
+
+pytest.importorskip("fastapi", reason="service layer is opt-in (PRD 32 SC-lpd-15)")  # noqa: E402
+pytest.importorskip("httpx", reason="service layer is opt-in (PRD 32 SC-lpd-15)")  # noqa: E402
+
 from fastapi.testclient import TestClient  # noqa: E402
 
 from autoresearch_service import main  # noqa: E402

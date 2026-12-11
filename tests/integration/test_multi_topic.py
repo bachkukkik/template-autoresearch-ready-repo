@@ -13,8 +13,8 @@ the corpus root (AC-MCP-232); a missing corpus file is rejected fail-fast
 with a 400 at submit (AC-MCP-233).
 
 The spawned ``python3`` is whatever interpreter the tier runs on: the service
-deps come from tests/requirements.txt and PYTHONPATH names both source roots
-(tests/conftest.py), so no venv has to exist.
+deps come from tests/requirements-service.txt and PYTHONPATH names both source
+roots (tests/conftest.py), so no venv has to exist.
 """
 import json
 import os

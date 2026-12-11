@@ -9,6 +9,8 @@ file only does I/O — copy the tree, apply a patch, run it, parse one line.
 
     python3 play.py replay --game ex1-music-abc-cs/game.py --out /tmp/ex1-cs
     python3 play.py settle --state state.json --a a.json --b b.json --round 3
+    python3 play.py chain ex2-iris-knn-cs [--check]
+    python3 play.py tribunal ex2-iris-knn-cs --out "$TMPDIR/ex2-cases"
 
 Deterministic by construction: no clock, no timestamp, no absolute path and no
 wall second reaches an output. Seat directories under ``--out`` are working
@@ -16,6 +18,7 @@ scratch; ``scoreboard.json``, ``scoreboard.md`` and ``round-N/captain-*`` are
 the record.
 """
 import argparse
+import dataclasses
 import hashlib
 import importlib.util
 import json
@@ -49,8 +52,13 @@ def _read(path):
 
 
 def _write_json(path, payload):
-    text = json.dumps(payload, sort_keys=True, indent=2, ensure_ascii=True)
-    Path(path).write_text(text + "\n", encoding="utf-8")
+    Path(path).write_text(_json_text(payload), encoding="utf-8")
+
+
+def _json_text(payload):
+    """One JSON document's exact bytes, so a check can compare them."""
+    return json.dumps(
+        payload, sort_keys=True, indent=2, ensure_ascii=True) + "\n"
 
 
 def _econ(rules, name):
@@ -415,6 +423,141 @@ def settle(args):
     return 0
 
 
+def _chain_payloads(example):
+    """The records a chain seals: each vendored round, then each closed case.
+
+    A round is summarised to what priced it, and a case to its identity, its
+    outcome and the protocol digest the ruling was made under — enough for a
+    reader to see the story the root seals without re-reading every document.
+    Input scripts (``*.input.json``) are not records: only the resulting case
+    documents are.
+    """
+    record = json.loads(_read(example / "scoreboard.json"))
+    payloads = []
+    for row in record["rounds"]:
+        payloads.append({
+            "seq": len(payloads) + 1, "kind": "round", "round": row["round"],
+            "opener": row["opener"], "strategies": row["strategies"],
+            "payoff": row["payoff"], "winner": row["winner"],
+            "landed": row["landed"], "trunk_metric": row["trunk_metric"],
+            "floor": row["floor"],
+        })
+    for path in sorted((example / "tribunal").glob("case-*.json")):
+        if path.name.endswith(".input.json"):
+            continue
+        case = json.loads(_read(path))
+        payloads.append({
+            "seq": len(payloads) + 1, "kind": "case", "id": case["id"],
+            "round": case["round"], "filer": case["filer"],
+            "respondent": case["respondent"],
+            "outcome": case["ruling"]["outcome"], "state": case["state"],
+            "protocol_sha256": case["protocol_sha256"],
+        })
+    return payloads
+
+
+def _rules_preset(economy):
+    """The economy preset a record names, as the plain dict its hash covers."""
+    rules = _load(HERE / "rules.py", "arena_rules")
+    return dataclasses.asdict(_econ(rules, economy))
+
+
+def _rebuild(example, module):
+    """The chain the example's own sources produce, close record included.
+
+    The preset is the one the vendored scoreboard names, so the close's
+    ``rules_sha256`` is the rules the rounds were actually played under rather
+    than a number the builder chose.
+    """
+    record = json.loads(_read(example / "scoreboard.json"))
+    payloads = _chain_payloads(example)
+    return module.build(
+        payloads,
+        rules_sha256=module.rules_sha256(
+            _rules_preset(record.get("economy", "PORTABLE"))),
+    )
+
+
+def chain(args):
+    """Build an example's ``chain.json``, or rebuild and compare the one it has.
+
+    ``--check`` is two locks, not one. ``verify`` walks the links and the
+    close's count and root, so an edited link or a shortened tail is named at
+    its index. Then the chain is rebuilt from the example's own sources —
+    ``scoreboard.json`` and the closed tribunal cases — and compared byte for
+    byte: that is what catches a payload edited and re-sealed consistently,
+    which the links alone cannot see.
+    """
+    example = Path(args.example).resolve()
+    module = _load(HERE / "chain.py", "arena_chain")
+    path = example / "chain.json"
+    if not args.check:
+        try:
+            records = _rebuild(example, module)
+        except (OSError, ValueError, KeyError) as exc:
+            print(f"chain: cannot rebuild from {example}: {exc}",
+                  file=sys.stderr)
+            return 2
+        _write_json(path, {"records": records})
+        print(f"chain: wrote {path} ({len(records)} records)")
+        return 0
+    try:
+        document = json.loads(_read(path))
+    except (OSError, ValueError) as exc:
+        print(f"chain: cannot read {path}: {exc}", file=sys.stderr)
+        return 2
+    records = document.get("records") if isinstance(document, dict) else None
+    if not isinstance(records, list):
+        print(f"chain: {path} carries no records list", file=sys.stderr)
+        return 2
+    problem = module.verify(records)
+    if problem:
+        print(f"chain: {path}: {problem}", file=sys.stderr)
+        return 1
+    try:
+        expected = _rebuild(example, module)
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"chain: cannot rebuild from {example}: {exc}", file=sys.stderr)
+        return 2
+    if len(records) != len(expected):
+        print(
+            f"chain: {path}: {len(records)} records, but the sources rebuild "
+            f"{len(expected)}", file=sys.stderr)
+        return 1
+    for index, (found, want) in enumerate(zip(records, expected)):
+        if found != want:
+            print(
+                f"chain: {path}: index {index} does not match the source "
+                "record; a re-sealed edit cannot pass the rebuild",
+                file=sys.stderr)
+            return 1
+    if _read(path) != _json_text({"records": expected}):
+        print(f"chain: {path}: bytes differ from the rebuilt chain",
+              file=sys.stderr)
+        return 1
+    print(f"chain: {path}: {len(records)} records verify; the rebuild from "
+          "source matches")
+    return 0
+
+
+def tribunal(args):
+    """Replay an example's scripted cases into ``--out``, one file each."""
+    example = Path(args.example).resolve()
+    module = _load(HERE / "tribunal.py", "arena_tribunal")
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    written = 0
+    for path in sorted((example / "tribunal").glob("*.input.json")):
+        script = json.loads(_read(path))
+        case = module.replay(script)
+        _write_json(out / path.name.replace(".input.json", ".json"), case)
+        written += 1
+        print(f"tribunal: {case['id']} {case['state']} "
+              f"{case['ruling']['outcome']}")
+    print(f"tribunal: wrote {written} cases into {out}")
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="play.py",
                                      description="replay or settle a game")
@@ -429,10 +572,22 @@ def main(argv=None):
     two.add_argument("--round", type=int, required=True)
     two.add_argument("--economy", default="PORTABLE")
     two.add_argument("--void", default=None)
+    three = sub.add_parser("chain",
+                           help="build or verify an example's chain.json")
+    three.add_argument("example")
+    three.add_argument("--check", action="store_true")
+    four = sub.add_parser("tribunal",
+                          help="replay an example's scripted cases")
+    four.add_argument("example")
+    four.add_argument("--out", required=True)
     args = parser.parse_args(argv)
     if args.command == "replay":
         replay(args)
         return 0
+    if args.command == "chain":
+        return chain(args)
+    if args.command == "tribunal":
+        return tribunal(args)
     return settle(args)
 
 

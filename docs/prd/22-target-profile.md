@@ -393,7 +393,10 @@ referee and the guard template; the reading is
 `python3 <referee> --target-repo <target>`. That is the one convention this
 port adds to the evaluator protocol, and it is stated in `target.py` and the
 example's `$comment`. A referee that does not accept `--target-repo` needs the
-template changed in one place.
+template changed in one place. *Amended by PRD 32 (SC-lpd-17):* a profile may
+carry two optional keys, `commands {verify, guard}` and `noise_floor`, read
+only by the opt-in service's workload resolver; `engine_argv` ignores them, so
+the CLI plan stays derived as stated here.
 - [ASSUMPTION] **Leg scopes are unioned for one `init`.** The profile keeps the
 downstream leg map (`better`, `cheaper`, …) because it is the honest
 description of what a round may edit, but a single-metric engine receives the
